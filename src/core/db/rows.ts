@@ -1,0 +1,93 @@
+/**
+ * Row schemas: how each table's columns decode into domain values. Queries
+ * never cast `stmt.get() as Foo` — they `decodeRow(AgentRow, row, 'agents')`,
+ * so a column holding something its type forbids fails loudly at the read,
+ * not three calls later.
+ */
+import { z } from 'zod';
+
+import { HubError } from '../errors';
+import {
+  AgentKind,
+  AgentName,
+  BranchName,
+  ClaimId,
+  ClaimReason,
+  ClaimTargetString,
+  CloseReason,
+  DeliveryLevel,
+  EpochMs,
+  GitSha,
+  MessageBody,
+  MessageId,
+  MessageKind,
+  Pid,
+  SessionId,
+  TaskSummary,
+  ThreadId,
+  summarizeIssues,
+} from '../schemas';
+
+export const AgentRow = z.object({
+  session_id: SessionId,
+  name: AgentName,
+  kind: AgentKind,
+  pid: Pid,
+  worktree: z.string(),
+  branch: BranchName.nullable(),
+  head_sha: GitSha.nullable(),
+  task: TaskSummary,
+  delivery: DeliveryLevel,
+  started_at: EpochMs,
+  heartbeat_at: EpochMs,
+  ended_at: EpochMs.nullable(),
+});
+export type AgentRow = z.output<typeof AgentRow>;
+
+export const MessageRow = z.object({
+  id: MessageId,
+  thread_id: ThreadId,
+  from_session: SessionId,
+  to_session: SessionId,
+  kind: MessageKind,
+  about_key: ClaimTargetString.nullable(),
+  about_claim_id: ClaimId.nullable(),
+  body: MessageBody,
+  sender_head: GitSha.nullable(),
+  reply_to: MessageId.nullable(),
+  created_at: EpochMs,
+  wait_until: EpochMs.nullable(),
+  read_at: EpochMs.nullable(),
+  notified_at: EpochMs.nullable(),
+  closed_at: EpochMs.nullable(),
+  closed_reason: CloseReason.nullable(),
+});
+export type MessageRow = z.output<typeof MessageRow>;
+
+export const ClaimRow = z.object({
+  id: ClaimId,
+  session_id: SessionId,
+  // Decodes the stored canonical string back into the ClaimTarget object.
+  target_key: ClaimTargetString,
+  target_kind: z.enum(['file', 'dir', 'symbol', 'resource']),
+  target_path: z.string().nullable(),
+  reason: ClaimReason,
+  created_at: EpochMs,
+  expires_at: EpochMs,
+  released_at: EpochMs.nullable(),
+});
+export type ClaimRow = z.output<typeof ClaimRow>;
+
+/** Decode one row; a mismatch is corruption or a schema/code skew → INTERNAL. */
+export function decodeRow<S extends z.ZodType>(schema: S, row: unknown, table: string): z.output<S> {
+  const result = schema.safeParse(row);
+  if (result.success) return result.data;
+  throw new HubError('INTERNAL', `A row in "${table}" does not match its schema:\n${z.prettifyError(result.error)}`, {
+    table,
+    issues: summarizeIssues(result.error),
+  });
+}
+
+export function decodeRows<S extends z.ZodType>(schema: S, rows: unknown[], table: string): z.output<S>[] {
+  return rows.map((row) => decodeRow(schema, row, table));
+}

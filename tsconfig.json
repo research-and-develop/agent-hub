@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "isolatedModules": true,
+    // Type-only imports must say so: keeps runtime import graphs honest
+    // (the layering guard reads value imports) and lets esbuild drop them.
+    "verbatimModuleSyntax": true,
+    // No enums / namespaces / parameter properties: every file stays runnable
+    // under Node's built-in type stripping (scripts/build.ts runs that way).
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // SQLite rows and parsed argv are index-heavy; make `undefined` explicit.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true
+    // Deliberately NOT incremental: a stale .tsbuildinfo can report green
+    // over real errors. A cold check is the only one worth trusting.
+  },
+  "include": ["src/**/*", "scripts/**/*", "vitest.config.ts"]
+}

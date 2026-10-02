@@ -1,0 +1,29 @@
+/**
+ * Opaque identifiers. Each is a lowercase UUID with its OWN brand, so a
+ * MessageId can never be passed where a ClaimId is expected — tsc rejects it,
+ * even though both are strings at runtime.
+ */
+import { randomUUID } from 'node:crypto';
+
+import { z } from 'zod';
+
+/** Accepts any-case UUIDs with surrounding whitespace; stores lowercase. */
+const uuid = () => z.string().trim().toLowerCase().pipe(z.uuid('must be a UUID'));
+
+export const SessionId = uuid().brand<'SessionId'>();
+export type SessionId = z.output<typeof SessionId>;
+
+export const MessageId = uuid().brand<'MessageId'>();
+export type MessageId = z.output<typeof MessageId>;
+
+export const ThreadId = uuid().brand<'ThreadId'>();
+export type ThreadId = z.output<typeof ThreadId>;
+
+export const ClaimId = uuid().brand<'ClaimId'>();
+export type ClaimId = z.output<typeof ClaimId>;
+
+// Minting goes through the schema too: no `as` casts to a brand anywhere.
+export const newSessionId = (): SessionId => SessionId.parse(randomUUID());
+export const newMessageId = (): MessageId => MessageId.parse(randomUUID());
+export const newThreadId = (): ThreadId => ThreadId.parse(randomUUID());
+export const newClaimId = (): ClaimId => ClaimId.parse(randomUUID());

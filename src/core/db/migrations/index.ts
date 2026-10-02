@@ -1,0 +1,21 @@
+/**
+ * The ordered migration list. Versions are contiguous from 1 and tracked in
+ * `PRAGMA user_version`.
+ *
+ * SQL lives in .ts modules (not .sql files) so esbuild bundles it into the
+ * single dist file with no loader config and no file I/O at startup.
+ *
+ * Append-only once released: a released migration is never edited — add the
+ * next number instead. Before the first release, editing in place is fine.
+ */
+import { sql as m001 } from './001_init';
+
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: 'init', sql: m001 }];
+
+export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

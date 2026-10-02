@@ -1,0 +1,179 @@
+# agent-hub design
+
+Distilled from the design discussion of 2026-09-25 → 2026-09-28. This is the
+reference for what the hub is and why; `AGENTS.md` holds the working rules.
+
+## Problem
+
+Several agent sessions (often 3+) work in one repo at once, each in a
+different area. When one hits something it didn't cause (an uncommitted
+file, a test failing with no link to its change, a DB lock it didn't take),
+today it guesses or "fixes" someone else's half-done work. It should **ask
+the owner**, and the owner's answer should settle it.
+
+Claude Code's built-in `ListAgents` / `SendMessage` cover Claude-only
+setups. The hub generalises that to every major harness and adds what none
+of them have: **claims**.
+
+A2A was considered and rejected: it solves cross-vendor discovery over a
+network. Here all agents share one machine, one repo, git and a database.
+
+## Core model
+
+| Concept | What it is |
+| --- | --- |
+| **Agent** | A registered session: name (its address), harness kind, pid, worktree, branch, HEAD, one-line task, heartbeat. A name is held by at most one *live* session. |
+| **Message** | A `question` (wants a reply, has a wait deadline) or a `notice` (FYI). Threaded, optionally `about` a target, records the sender's HEAD. |
+| **Claim** | "I am working on X, because Y, until T." Advisory, with a TTL; renewed or released. |
+| **Target** | What a claim or message is about: `file`, `dir`, `symbol` (`path#name`: the "areas" idea, which survives edits where line numbers don't), or `resource` (`res:db/…`, `res:port/…`: shared non-file things). |
+
+The first real collision that motivated this was a **resource** (a lock on
+a DB table), which a file-only claims board would never have caught.
+
+## Architecture
+
+- **Storage:** one SQLite file at `$(git rev-parse --git-common-dir)/agent-hub.db`.
+  It's per repo, never committed, and shared by all worktrees. `node:sqlite`
+  (built in, no native build), WAL, busy timeout.
+- **No daemon.** Each agent spawns its own stdio MCP process. Every process
+  opens the same file, so there's no port, no firewall prompt and no crash
+  recovery to handle.
+- **One way into the data.** The MCP server, the CLI and the adapters all go
+  through `src/core`.
+- **Bundled entry points.** Hooks run on every agent tool call, so
+  `dist/hub.js` is a single minified file, about 30 ms over bare `node`.
+
+## Delivery levels
+
+An MCP server can only answer when an agent calls one of its tools; it can't
+push a message into a conversation. Delivery therefore comes in levels, each
+adapter declares the highest one it supports for each verified harness
+version, and everything else falls back to the level below:
+
+| Level | Meaning | Mechanism |
+| --- | --- | --- |
+| `pull` | Agent reads its inbox by calling a tool | MCP; works everywhere |
+| `in-turn` | Unread messages injected while the agent works | post-tool / pre-prompt hooks |
+| `turn-end` | The agent can't end its turn with unread questions | Stop-style hook that blocks |
+| `idle-wake` | An idle session is woken by a message | per harness (below) |
+
+Harness survey (2026-09-25):
+
+| | in-turn | turn-end | idle-wake |
+| --- | --- | --- | --- |
+| Claude Code | ✅ | ✅ `Stop` hook | ✅ **confirmed 2026-10-02:** a background command that exits starts a new turn in an idle session (see below) |
+| Codex CLI | ✅ | ✅ `Stop` → block | ⚠️ only via its local control server; open request #47193 for a normal TUI |
+| Gemini CLI | ✅ | ✅ `AfterAgent` deny | ⚠️ experimental, off-by-default settings |
+| OpenCode | ✅ plugins | ✅ `session.idle` | ✅ HTTP `prompt_async` / TUI submit |
+| Hermes | ✅ | ⚠️ only after code edits | ⚠️ server mode only |
+
+**The doorbell (Claude Code idle-wake):** before going idle, the agent
+starts `hub wait --agent <name>` in the background. That process blocks,
+polling `PRAGMA data_version` about once a second (cheap, and changed only
+by *other* connections' commits; `fs.watch` on SQLite is unreliable on
+Windows). When a question arrives, the process prints it and exits, and the
+harness starts a new turn. A `Stop` hook makes sure the waiter is running.
+Rejected alternatives: `claude -p --resume` (two writers on one transcript)
+and a `Stop` hook that blocks while it waits (permanently busy, and hits hook
+timeouts).
+
+**Wake guardrails:** only questions wake an agent (notices wait until it's
+next active), wakes are limited per sender per hour, and permissions don't
+transfer: an agent woken by a peer acts for the peer, so anything its own
+permissions would block goes back to the human.
+
+## Stale messages
+
+A message records its kind, target, the sender's HEAD and its wait deadline,
+so it can be re-checked at delivery time instead of being handed over as if
+it were new. The resulting labels (`DeliveryState`):
+
+| State | When |
+| --- | --- |
+| `resolved` | The sender closed the thread; shown as a one-line record at most |
+| `expired` | The question's wait ran out; the sender has moved on |
+| `obsolete` | The claim or resource it was about has been released |
+| `changed-since` | The target changed since sending ("4 commits touched it") |
+| `sender-gone` | The sender's session ended, so nobody is waiting |
+| `live` | None of the above |
+
+Two more rules: a newer message from the same sender about the same target
+replaces the older one, and an agent coming back from idle gets one digest
+("3 messages: 1 waiting on you, 1 expired, 1 notice"), with full text only on
+request. Replies are written against the repo as it is now ("as of c69f3824…").
+
+## Two agents in one file
+
+Editing is mostly safe already, because the Edit tool replaces exact strings
+and re-reads a file that changed. **Committing is the real problem:**
+committing by pathspec commits the whole file, including the other agent's
+half-finished work. The fix is `commit_my_hunks`: take `git diff -U0`, keep
+only the hunks inside the caller's claimed symbols, and stage them with
+`git apply --cached --unidiff-zero`. Type checks and tests stay shared, but
+claims make a failure quick to attribute ("it's in a symbol `public-api`
+claimed, so ask, don't fix").
+
+## Phases
+
+0. **Foundation** ✅ datatypes, schema v1, MCP + CLI skeletons, build, guards.
+1. **Core** ✅ `register` / `list_agents`, `send` / `ask` / `reply` / `withdraw` /
+   `inbox` / `read_messages`, `claim` / `release` (file, dir, symbol, resource),
+   `who_owns`, `check_conflicts`, liveness, staleness labels, `hub wait`.
+   Verified with real processes on Windows: two `dist/mcp.js` servers over
+   stdio, a real `hub wait` (woke 167 ms after the question was sent), and a
+   hard-killed server swept at once by the pid check, with its claim released.
+2. **Claude Code adapter:** idle-wake test ✅ passed 2026-10-02. A background
+   waiter ran while the session sat idle for 10 minutes. A file created from
+   another terminal was seen within 454 ms (its poll interval), and the
+   session was running a new turn, unprompted, within about 12 s. Lesson:
+   Windows PowerShell `Out-File` writes UTF-16LE, so adapters must detect
+   the BOM, never assume UTF-8. Next: the in-turn context
+   hook, the turn-end `Stop` hook, the doorbell, a `PreToolUse` claim check
+   on Edit/Write, and `hub install claude`.
+3. **More adapters:** Codex and OpenCode, then Gemini and Hermes (pull +
+   in-turn until their wake paths settle). Recorded hook payloads per
+   harness version are replayed in tests.
+4. **Symbol claims + `commit_my_hunks`:** `web-tree-sitter` (WASM) resolves
+   `path#symbol` to line ranges.
+
+## Phase 1 decisions
+
+- **Session = one MCP server process.** The process heartbeats every 20 s on
+  a timer (so an idle agent stays live) and ends its session on exit, which
+  releases its claims. A session is dead when its heartbeat is older than
+  90 s **or** its pid is gone. Every reader sweeps first; there is no janitor.
+  If a process was suspended (laptop sleep) and swept, it revives its own
+  session on the next heartbeat or call, but its claims stay released,
+  because someone else may have taken them in the meantime.
+- **Questions follow the name; notices don't.** When a new session takes a
+  name, open, unread, unexpired questions addressed to an ended session with
+  that name move to it. Notices were FYIs to a session that's gone.
+- **Claims are refused, not just warned, on overlap.** The error names the
+  holder, its claim and its reason, so the next step is to ask. `allowOverlap`
+  is the explicit escape hatch. Sibling symbols never overlap.
+- **`ask` blocks briefly** (default 30 s, max 2 min), never for the question's
+  whole wait, because a hung MCP call freezes the asker and hits client
+  timeouts. A late answer arrives in the inbox.
+- **The unread nudge.** Every tool result carries "N unread messages — call
+  inbox" while something is unread. This is pull-level delivery that reaches
+  an agent mid-turn on whatever hub tool it calls next, with no hooks needed.
+- **Waking is metered.** `hub wait` wakes only for open, unread, unexpired
+  questions from live senders, each at most once (`notified_at`), within 6
+  wakes per sender per hour.
+- **`AGENT_HUB_NAME`** auto-registers on first use, so a terminal can be
+  named once instead of relying on the agent remembering to `register`.
+
+## Open questions
+
+- (Resolved 2026-10-02: the hub is its own repository at `D:\dev\agent-hub`,
+  moved out of finance's `tmp/`.)
+- A quick win that needs no hub: export `PGAPPNAME=<session name>` so
+  `pg_stat_activity` names the agent holding a lock.
+
+## Prior art reviewed
+
+- [agents-can-communicate](https://github.com/automatis-tools/agents-can-communicate):
+  the closest match, but macOS/Linux only, a non-commercial licence and no
+  claims. Its idea of per-version capability declarations is adopted.
+- [glosa](https://github.com/davebream/glosa): review notes for agents, a
+  different purpose, early alpha.

@@ -1,0 +1,45 @@
+/** Who is talking: agent names, harness kinds, delivery capabilities. */
+import { z } from 'zod';
+
+/**
+ * The address other agents use (`public-api`, `receivable-fix`). Matches the
+ * session names people already give Claude Code sessions: lowercase letters,
+ * digits, `-` and `_`. Input is trimmed and lowercased, never otherwise
+ * rewritten — a silently "fixed" name would be an address nobody typed.
+ */
+export const AgentName = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, 'must not be empty')
+  .max(48, 'must be at most 48 characters')
+  .regex(
+    /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/,
+    'must be lowercase letters, digits, "-" or "_", starting and ending with a letter or digit (e.g. "public-api")',
+  )
+  .brand<'AgentName'>();
+export type AgentName = z.output<typeof AgentName>;
+
+/** The harness an agent runs in. Decides which adapter delivers its messages. */
+export const AgentKind = z.enum(['claude-code', 'codex', 'opencode', 'gemini', 'hermes', 'other']);
+export type AgentKind = z.output<typeof AgentKind>;
+
+/**
+ * How far the hub can push a message into an agent, weakest first. An adapter
+ * declares the highest level its agent version supports; everything below it
+ * is implied, and anything unverified falls back to `pull`.
+ */
+export const DELIVERY_LEVELS = ['pull', 'in-turn', 'turn-end', 'idle-wake'] as const;
+export const DeliveryLevel = z.enum(DELIVERY_LEVELS);
+export type DeliveryLevel = z.output<typeof DeliveryLevel>;
+
+export function supportsDelivery(declared: DeliveryLevel, wanted: DeliveryLevel): boolean {
+  return DELIVERY_LEVELS.indexOf(declared) >= DELIVERY_LEVELS.indexOf(wanted);
+}
+
+/**
+ * An OS process id. Liveness never trusts it alone — Windows reuses pids —
+ * so it is always paired with a recent heartbeat.
+ */
+export const Pid = z.int('must be an integer process id').positive('must be positive').brand<'Pid'>();
+export type Pid = z.output<typeof Pid>;
