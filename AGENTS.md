@@ -91,7 +91,7 @@ real errors.
   install script (guard: `dependencies.test.ts`); runtime deps are an
   explicit allowlist (`@modelcontextprotocol/sdk`, `zod`).
 - **`overrides.vite` in package.json is load-bearing.** On 2026-10-02 Windows
-  Application Control began blocking `rolldown 1.2.12`'s native binding
+  Smart App Control (Code Integrity events 3033/3077, policy `{0283ac0f-…}`) began blocking `rolldown 1.2.12`'s native binding
   (vite 8.3's bundler, under vitest): `ERR_DLOPEN_FAILED: An Application
   Control policy has blocked this file`, and vitest fails at startup with a
   misleading "npm optional dependencies bug" message. The block follows the

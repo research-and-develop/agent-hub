@@ -57,15 +57,50 @@ version, and everything else falls back to the level below:
 | `turn-end` | The agent can't end its turn with unread questions | Stop-style hook that blocks |
 | `idle-wake` | An idle session is woken by a message | per harness (below) |
 
-Harness survey (2026-09-25):
+Harness survey (2026-09-25; idle-wake rows verified live 2026-10-02):
 
 | | in-turn | turn-end | idle-wake |
 | --- | --- | --- | --- |
 | Claude Code | ✅ | ✅ `Stop` hook | ✅ **confirmed 2026-10-02:** a background command that exits starts a new turn in an idle session (see below) |
-| Codex CLI | ✅ | ✅ `Stop` → block | ⚠️ only via its local control server; open request #47193 for a normal TUI |
+| Codex CLI | ✅ | ✅ `Stop` → block | ✅ **confirmed 2026-10-02 (0.150.1):** `codex queue --thread <id> --message <text>` starts a turn in an open, idle TUI. A thread no process has open only gets the message queued until it next runs |
 | Gemini CLI | ✅ | ✅ `AfterAgent` deny | ⚠️ experimental, off-by-default settings |
-| OpenCode | ✅ plugins | ✅ `session.idle` | ✅ HTTP `prompt_async` / TUI submit |
+| OpenCode | ✅ plugins | ✅ `session.idle` | ✅ **confirmed 2026-10-02 (1.18.33):** `POST /session/:id/prompt_async` starts a turn, both headless and in an idle TUI |
 | Hermes | ✅ | ⚠️ only after code edits | ⚠️ server mode only |
+
+**Two shapes of wake (from the 2026-10-02 tests).** The harnesses split
+into two groups, and the adapter contract has to allow both:
+
+- **Receiver-side doorbell (Claude Code).** Nothing outside the session can
+  start a turn. The session must be waiting in advance: a background
+  `hub wait` that exits when a question arrives. Measured: a turn running
+  within about 12 s after 10 minutes idle.
+- **Sender-side push (Codex, OpenCode).** The harness exposes a way to send
+  a turn into a live session, so the hub pushes at send time and no
+  long-running waiter is needed:
+  - **Codex:** run `codex queue` with the session's thread id. Measured:
+    turn done in ≤ 13 s.
+  - **OpenCode:** POST `prompt_async` to the session's server. Measured:
+    `204` in 70 ms, turn done in 2.3 s.
+
+  The adapter has to learn the harness's address for the session at
+  registration: Codex's thread id, or OpenCode's server URL plus session id.
+  OpenCode's TUI listens on a **random port** unless started with `--port`,
+  so its adapter must report the URL from inside, through its plugin.
+
+Wake rules don't change between shapes: questions only, metered, and from
+live senders.
+
+Windows process lesson from the tests: killing the shell that launched
+`opencode serve` left `opencode.exe` running and holding the port, because
+the npm `.cmd` shim is an intermediate process. Adapters that start or stop
+harness processes must track the real child pid.
+
+**Hermes was not tested (2026-10-02).** Its native-Windows installer
+downloads an unsigned, uv-managed Python 3.14.7, and Smart App Control
+blocked that Python's `libffi-8.dll` (so `import ctypes` failed) before
+the install finished. This is a property of the machine, not of Hermes, and
+Hermes ships guidance for it (their #63796). Hermes was already the lowest
+priority, because its wake path is server-mode only.
 
 **The doorbell (Claude Code idle-wake):** before going idle, the agent
 starts `hub wait --agent <name>` in the background. That process blocks,
