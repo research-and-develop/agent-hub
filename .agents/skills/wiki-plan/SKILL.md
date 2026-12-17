@@ -1,102 +1,81 @@
 ---
 name: wiki-plan
 description: >-
-  Brainstorm and author (or update) a tracked implementation plan under
+  Brainstorm, write, harden or update a tracked implementation plan in
   docs/plans/. Use whenever the user wants to plan work before building: "let's
-  plan X", "write a plan for", "make a plan", "turn this into a plan", "how should
-  we approach X", or to update the status/progress/notes of an existing plan.
-  Produces a committed plan with frontmatter, picking a heavy (multi-phase,
-  multi-agent) or light (single-track) template by scope. Trigger even without
-  the word "skill".
+  plan X", "write a plan for", "how should we approach X", "attack this plan",
+  or to update a plan's status or notes. Writes a committed plan from a heavy
+  (multi-phase, multi-agent) or light (single-track) template, then attacks it
+  from several angles until it is ready for coding. Trigger even without the
+  word "skill".
 ---
 
 # Author a tracked plan
 
-Plans are committed under `docs/plans/YYYYMM/`. The spec is
-[`docs/wiki-conventions.md`](../../../docs/wiki-conventions.md); this skill is
-how to produce a plan that conforms. The roadmap is the phase plan in
-[`docs/design.md`](../../../docs/design.md#phases): a plan covers one piece of
-it, and says which phase.
+Spec: [`docs/wiki-conventions.md`](../../../docs/wiki-conventions.md). A plan
+covers one piece of the roadmap in
+[`docs/design.md`](../../../docs/design.md#phases) and names its phase.
 
 ## Step 0 — Brainstorm first. Do NOT open with a file.
 
-A plan is the output of a design conversation, not the start of one.
-
 1. Understand the task, the current behaviour and why it matters. Read the
-   relevant code and cite `file:line`.
+   code; cite `file:line`.
 2. Surface the real decisions and **get the user to confirm the load-bearing
-   ones**: schema shape and migration, new tool vs new argument, delivery
-   level per harness, what runs inside a write transaction, what a hook may
-   cost per call. They become "Decisions (confirmed with user)", which stops a
-   later agent from re-opening settled calls.
+   ones**: schema and migration, new tool vs new argument, delivery level per
+   harness, what runs inside a write transaction, hook cost per call. They
+   become "Decisions (confirmed with user)", so no later agent re-opens them.
 3. If the user counter-proposes, converge in chat **before** editing the file.
-4. Decide the **documentation impact**: a new or changed reference doc in
-   `docs/`, a `docs/design.md` decision, or explicitly "no doc needed" (and
-   why).
+4. Decide the documentation impact: a reference doc, a `docs/design.md`
+   decision, or "no doc needed" and why.
 
-Write the file only once the shape is agreed.
+## Step 1 — Write it
 
-## Step 1 — Heavy or light?
+- **Light** (`templates/plan-light.md`): one focused change, one agent.
+  **Heavy** (`templates/plan-heavy.md`): phases, parallel agents,
+  dependencies, days or weeks. Unsure? Light; promote it later.
+- **Path:** `docs/plans/YYYYMM/plan_YYYYMM_<slug>.md` (today's month).
+  Frontmatter: `status: draft`, `created`/`updated` today, `related` as ids.
+- **Link, don't restate** anything `AGENTS.md` or its "Read before you act"
+  docs cover. The plan holds only what is unique to this work.
+- Heavy: exact **Files** per task, so parallel agents can claim them.
+- Keep the template's documentation task (heavy D1, light Order step); write
+  the doc with `wiki-doc`. "No doc needed" stays in, marked done with why.
 
-| | **Light** (`templates/plan-light.md`) | **Heavy** (`templates/plan-heavy.md`) |
-| --- | --- | --- |
-| Shape | Problem / Decisions / Changes / Order | + status callout, phase dashboard, per-task Depends/Files/Steps/Acceptance/Notes, risk register, definition of done |
-| Fits | One focused change, one agent | Multi-phase, parallel agents, dependencies, days or weeks |
+## Step 2 — Attack it until it is robust
 
-When unsure, start light; it can be promoted later.
+When the draft is ready, attack it from different angles, **unprompted**. Fix
+what each pass finds, then attack again: fixes create new flaws. Stop only when
+a full pass across every angle finds nothing new.
 
-## Step 2 — Create the file
+| Angle | Ask |
+| --- | --- |
+| Missed surfaces | Grep the rule, literal or enum it changes across `src/`, adapters and docs. Is every copy covered? |
+| Unverified claims | Is each "only caller" / "can't happen" proven this session at `file:line`? |
+| Two agents at once | Interleave two agents on every write path. Any check-then-write outside one transaction? |
+| Failure and edge cases | Crash mid-step, busy DB, dead session, empty or huge input, expired TTL? |
+| Compatibility | An older build on the same DB (`SCHEMA_TOO_NEW`), migration order, other harnesses? |
+| Platform and cost | Windows paths and processes, encodings, hook latency, git inside a transaction? |
+| Testability | Can each Acceptance be checked by a test, with nothing left to taste? |
+| Order and scope | Riskiest step first? Parallel tasks disjoint? Anything simpler or not needed? |
 
-- **Path:** `docs/plans/YYYYMM/plan_YYYYMM_<slug>.md` (today's month; create
-  the folder if missing).
-- Fill the frontmatter: `type: plan`, `title`, `status: draft`,
-  `created`/`updated` = today, `scope`, `related` (ids, never paths).
-- **Link, don't restate.** For anything `AGENTS.md` or its "Read before you
-  act" docs already cover (migrations, tools, hooks, datatypes, tests), point
-  there. The plan carries only the decisions and steps unique to this work.
-- Heavy plans: list exact **Files** per task, so parallel agents can claim
-  them and stay out of each other's way.
-- Set `status: active` once execution starts.
-
-## Step 3 — Adversarial self-review before handing back
-
-Run this **unprompted**, then give an explicit verdict.
-
-- **Sweep for missed surfaces.** Grep for the same rule, literal or enum the
-  plan changes elsewhere (`src/core`, `src/mcp`, `src/cli`, adapters, docs).
-  Name the surfaces swept and found clear.
-- **Verify claims against code, not memory.** Any "X is the only caller" or
-  "Y can't happen" must be checked this session; pin the proof (`file:line`).
-- **Hunt side effects:** other agents' processes running an older build
-  against the same DB (`SCHEMA_TOO_NEW`), work moved inside a write
-  transaction, hook latency, Windows paths and process lifetimes, tests that
-  encode the old behaviour.
-- **Fold findings in**, then end the handoff with *ready for coding* or the
-  concrete blockers.
-
-## Documentation is a deliverable
-
-- **Heavy:** a `Documentation` task in the final phase and a definition-of-done
-  checkbox.
-- **Light:** a documentation step in **Order**, just before the gates.
-
-Write it with the `wiki-doc` skill and cross-link plan ↔ doc via `related:`.
-If the brainstorm concluded "no doc needed", the task still appears, marked
-done with that reason.
+- **Heavy plans:** fan out one subagent per angle with the plan and the code,
+  not your reasoning, so they are not anchored on your view. Re-read every
+  finding yourself before folding it in.
+- Record the result in **Review notes**: angles run, what changed, proofs
+  pinned. A risk you can't remove goes in the risk register.
+- End with a verdict: **ready for coding**, or the concrete blockers and the
+  decision you need from the user.
 
 ## Updating an existing plan
 
-- Flip task markers (`[ ] [/] [x] [!]`) and keep each **Notes** line honest:
-  agent name, date, what happened; a blocker names the blocking task id. A task
-  is `[x]` only when its Acceptance passes **and** `npm run ts-check` and
-  `npm test` are green.
-- Heavy: keep the dashboard's State column (lowest state among the phase's
-  tasks) and the top callout in sync.
-- Bump `updated`. Flip `status: complete` only when acceptance is met, both
-  gates are green and the documentation task is done or waived. When a plan
-  completes a phase, mark the phase in `docs/design.md` too.
+- Set `status: active` when execution starts.
+- Flip task markers per the template legend; keep each **Notes** line honest
+  (agent, date, what happened, blocking task id). `[x]` needs its Acceptance
+  met and `npm run ts-check` + `npm test` green.
+- Heavy: keep the dashboard State column and the top callout in sync.
+- Bump `updated`. `status: complete` needs acceptance met, both gates green and
+  the doc task done or waived; then mark the phase in `docs/design.md`.
+- A design change mid-plan gets its own attack pass (Step 2) before coding
+  resumes.
 
-## Reminders
-
-- Plans live in `docs/`, never in a scratchpad or `tmp/`.
-- Don't commit unless the user asks; keep a plan commit to its `docs/` files.
+Plans live in `docs/`, never a scratchpad. Don't commit unless asked.

@@ -93,6 +93,13 @@ table names. Don't restate them here.
 
 ---
 
+## Review notes
+
+<!-- Filled by the attack passes (skill Step 2): angles, what changed, proofs. -->
+
+- {{pass 1: angles → findings → fixed}}
+- **Verdict:** {{ready for coding | blockers}}
+
 ## Risk register
 
 - **{{risk}}** — {{why it's risky; how to de-risk or gate it}}

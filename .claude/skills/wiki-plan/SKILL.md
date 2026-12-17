@@ -1,13 +1,13 @@
 ---
 name: wiki-plan
 description: >-
-  Brainstorm and author (or update) a tracked implementation plan under
+  Brainstorm, write, harden or update a tracked implementation plan in
   docs/plans/. Use whenever the user wants to plan work before building: "let's
-  plan X", "write a plan for", "make a plan", "turn this into a plan", "how should
-  we approach X", or to update the status/progress/notes of an existing plan.
-  Produces a committed plan with frontmatter, picking a heavy (multi-phase,
-  multi-agent) or light (single-track) template by scope. Trigger even without
-  the word "skill".
+  plan X", "write a plan for", "how should we approach X", "attack this plan",
+  or to update a plan's status or notes. Writes a committed plan from a heavy
+  (multi-phase, multi-agent) or light (single-track) template, then attacks it
+  from several angles until it is ready for coding. Trigger even without the
+  word "skill".
 ---
 
 # wiki-plan (stub)

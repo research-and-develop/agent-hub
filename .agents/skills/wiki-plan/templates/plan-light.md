@@ -53,3 +53,10 @@ Date: {{YYYY-MM}} · Phase: {{design.md phase}} · Scope: {{one-line scope}}
 ## Out of scope / notes
 
 - {{what this deliberately does not do; follow-ups}}
+
+## Review notes
+
+<!-- Filled by the attack passes (skill Step 2): angles, what changed, proofs. -->
+
+- {{pass 1: angles → findings → fixed}}
+- **Verdict:** {{ready for coding | blockers}}
