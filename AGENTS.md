@@ -30,6 +30,8 @@ session? No need to read it again.
 | add, bump or remove a dependency (vite above all) | [`development`](docs/development.md#dependencies) |
 | write or change a test | [`development`](docs/development.md#testing) |
 | add, rename or remove an env var | [`development`](docs/development.md#environment-variables) |
+| write a plan, an audit or a reference doc | skills `wiki-plan`, `wiki-audit`, `wiki-doc`; [`wiki-conventions`](docs/wiki-conventions.md) |
+| add or change a project skill | [`wiki-conventions`](docs/wiki-conventions.md#skills): edit `.agents/skills/` only |
 
 ## Architecture
 
