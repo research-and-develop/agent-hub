@@ -15,5 +15,5 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
 3. **Never touches the DB directly.** It goes through `src/core`, like the MCP
    server and the CLI.
 
-None exist yet: the Claude Code adapter comes first (phase 2 in
-`docs/design.md`), after the idle-wake test proves its `idle-wake` level.
+None exist yet. The Claude Code adapter comes first (phase 2 in
+`docs/design.md`); its `idle-wake` level was proven live on 2026-10-02.

@@ -1,0 +1,86 @@
+# Development
+
+Working detail moved out of `AGENTS.md`, which keeps only the rules every
+task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
+
+## Testing
+
+- vitest; table-driven tests (`it.each`) for pure logic. Type-level
+  guarantees get `// @ts-expect-error` tests.
+- **DB tests:** `openTestHubDb()` (`core/db/open.ts`) gives a migrated
+  `:memory:` database; seed rows with `seedAgent` / `seedClaim` from
+  `core/db/testSeed.ts`.
+- **Context-level tests:** `testHubContext()` (`core/testContext.ts`) gives a
+  fake git, a controllable clock and controllable pid liveness.
+- **Multi-agent tests:** `sharedHub()` uses one hub FILE and one context
+  (= one connection) per agent, exactly like separate processes.
+- Call operations with `Input.parse(...)`, so tests exercise the same
+  decoding the tools do.
+
+## Schema migrations
+
+- One file per migration in `src/core/db/migrations/NNN_name.ts`, appended
+  to `MIGRATIONS` in `migrations/index.ts`; versions are contiguous from 1.
+- Tables are STRICT. Every constraint is named `<table>_<what>_<pk|fk|ck|uq>`,
+  every index `<table>_<what>_<idx|uq>`. Guard: `migrations.test.ts`.
+- Append-only once released; before the first release, edit in place.
+- A DB newer than the build is refused with `SCHEMA_TOO_NEW`, without being
+  touched. Never let an old binary write a newer schema.
+
+## MCP tools
+
+- One file per tool in `src/mcp/tools/`, built with `defineTool`, listed in
+  `tools/index.ts` (guard: `tools.test.ts`). The input schema is one of the
+  operation inputs in `core/schemas/inputs.ts`.
+- Schemas are advertised with `io: "input"`, draft-07. Guidance goes in
+  `.meta({ description, examples })`: it is what an agent reads. Every tool
+  input must survive `z.toJSONSchema` (guard: `tools.test.ts`).
+- Every connected agent pays for the tool list and the server
+  `instructions` (`SERVER_INSTRUCTIONS` in `src/mcp/server.ts`) in its
+  context. Keep both short; harnesses that load full schemas up front pay
+  for every description on every session.
+
+## Hooks and CLI commands
+
+- One file per command in `src/cli/commands/`, dispatched by `main()`;
+  output goes through `CliIo`, never `console.*`.
+- `dist/hub.js` runs inside hooks on every agent tool call: hooks call
+  `node <abs path>/dist/hub.js`, never `npx` or `tsx` (each adds hundreds of
+  ms). The bundle is minified for startup time (~30 ms over bare `node`), and
+  `cli` never imports `mcp`, so the MCP SDK stays out of it.
+- Adapter contract (capabilities per verified version, recorded payload
+  fixtures): [`src/adapters/README.md`](../src/adapters/README.md).
+
+## Dependencies
+
+- Runtime deps are an explicit allowlist (`@modelcontextprotocol/sdk`,
+  `zod`), and no runtime package may have an install script. Guard:
+  `dependencies.test.ts`. No native modules: `node:sqlite`, plain `git`
+  subprocesses, WASM where a parser is needed.
+- npm only, never pnpm or yarn.
+
+### `overrides.vite` and Smart App Control
+
+`overrides.vite` in `package.json` is load-bearing. On 2026-10-02 Windows
+Smart App Control (Code Integrity events 3033/3077, policy `{0283ac0f-…}`)
+began blocking the native binding of `rolldown 1.2.12` (vite 8.3's bundler,
+under vitest): `ERR_DLOPEN_FAILED: An Application Control policy has blocked
+this file`, and vitest fails at startup with a misleading "npm optional
+dependencies bug" message. The block follows the file hash, not its path.
+
+`vite` is pinned to the version finance runs (8.1.3 → rolldown 1.1.x), which
+loads. Before bumping it, check that the new binding loads:
+
+```sh
+node -e "require('@rolldown/binding-win32-x64-msvc')"
+```
+
+Never work around the policy itself: that is the machine owner's call.
+
+## Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AGENT_HUB_DB` | `<git common dir>/agent-hub.db` | Override the hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). |
+| `AGENT_HUB_NAME` | none | Auto-register under this name on the first tool call that needs a session (set per terminal). Invalid names are ignored with a warning. |
+| `AGENT_HUB_LOG_LEVEL` | `warn` | `debug` / `info` / `warn` / `error` / `silent`. Logs are JSON lines on stderr. |
