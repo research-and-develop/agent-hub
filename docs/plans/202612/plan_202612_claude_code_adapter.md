@@ -1,0 +1,613 @@
+---
+type: plan
+title: Claude Code adapter (design.md phase 2)
+status: draft
+created: 2026-12-17
+updated: 2026-12-17
+scope: [adapters, claude-code, hooks, delivery, cli, install]
+related: []
+---
+
+# Plan: Claude Code adapter (design.md phase 2)
+
+> ## 📝 DRAFT
+> Designed with the user 2026-12-17; five attack passes folded in (see Review notes).
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. No task started.
+
+- **Created:** 2026-12 · **design.md phase:** 2
+- **Goal:** a Claude Code session in a hub repo gets messages while it works
+  (in-turn), can't end a turn with new questions waiting on it (turn-end), is woken
+  when idle (idle-wake), is stopped before editing a file another agent claimed in
+  the same worktree, and all of it is set up by one command.
+- **Why:** phase 1 reaches an agent only when it calls a hub tool. No agent uses the hub yet.
+- **Behavioural contract:**
+  - **Hooks fail open:** any error, missing or mismatched DB, unknown event or payload
+    → exit 0, no stdout, one stderr line. A hook never exits 2.
+  - **Hooks never create, migrate or sweep** the hub DB, and never spawn git.
+  - stdout of a hook is exactly one JSON object or nothing, flushed before exit.
+  - Wake guardrails stay (questions only, live senders, once per message, 6 per
+    sender per hour, `src/core/messages/wake.ts:25`).
+  - Existing MCP tools and `hub` commands keep their behaviour; `hub wait --agent`
+    keeps working (`--agent` becomes optional).
+
+---
+
+## Decisions (confirmed with user, 2026-12-17)
+
+- **Edit gate: deny, with a hub escape.** Edit/Write on a file another live agent has
+  claimed (same worktree) is denied, naming holder, claim, reason and expiry. The
+  agent asks the owner, or claims the file itself with `allowOverlap: true`; holding
+  its own overlapping claim lets the edit through. No human prompt.
+- **Registration: nudge at start.** `SessionStart` tells an unregistered agent to
+  register (name + one-line task) before editing. `AGENT_HUB_NAME` auto-registers.
+- **Install: all three scopes, decided later.** `hub install claude --scope
+  local|user|project`, default `local`. Re-running with another scope moves it;
+  `hub uninstall claude` removes it everywhere.
+- **Doorbell: on by default**; `hub install claude --no-doorbell` turns it off.
+
+## Decisions taken in planning (reopen if wrong)
+
+- **Session link = (harness, Claude Code process id).** The rule for finding the pid
+  lives in `src/adapters/claude/` (`CLAUDE_PID` env, else `process.ppid` of an
+  exec-form child); core only stores and looks up `(harness, harness_pid)`, so Codex
+  and OpenCode can bring their own keys. Session id is not the key: `/clear` and
+  `/compact` may change it while the MCP session lives on. F0 confirms the rule; if
+  neither source matches between MCP server and hooks, F4 stops and the plan is
+  re-opened (fallback candidate: `CLAUDE_PROJECT_DIR` + newest live session).
+- **`AGENT_HUB_NAME` registers eagerly** when the MCP server starts (today: on the
+  first tool call), so hooks can find the session from the first prompt.
+- **Delivery level is a pure function of what actually runs:**
+  `delivery = min(capability(version), hooks ran ? (live waiter ? idle-wake : turn-end) : pull)`.
+  One helper (`src/core/agents/delivery.ts`, F4) takes the capability level as an
+  argument (core can't import `adapters`), re-reads the other inputs and writes inside
+  one IMMEDIATE transaction, only on change; every writer (hooks, waiters) calls it, so
+  a stale computation can't lower what another process raised. Accepted: the level
+  stays raised if hooks are uninstalled mid-session. The MCP
+  server records the version (`clientInfo.version`). Until a hook has run the session
+  stays `pull`, so `deliveryNote` (`send.ts:58-62`) never over-promises, and nothing
+  reads settings files to know what's installed.
+- **The doorbell's mechanism is decided after F0 step 2** (H4b). Candidates: an
+  `async` + `asyncRewake` Stop hook (path A), or the phase-1 shape where the Stop hook
+  asks the agent to start `hub wait` in the background (path B, verified 2026-10-02).
+  design.md rejected a Stop hook that *blocks* while waiting; an async hook doesn't
+  block, and D1 records why. Five attack passes showed the doorbell's details hinge on
+  `asyncRewake` behaviour nobody has measured, so H4b gets its own attack pass before
+  coding, against the requirements listed in H4b.
+- **"Shown" is one cursor per purpose, on message rowids** (monotonic; the hub never
+  deletes messages), advanced by a guarded `UPDATE … WHERE cursor IS :seen` inside one
+  transaction; only the hook whose update changed the row injects. `nudged_upto`:
+  shown in-turn (the doorbell skips these). `stop_held_upto`: already held a Stop for.
+  On `/clear` or `/compact`, `nudged_upto` rewinds to before the oldest unread message.
+- **Hooks are their own entry, `dist/hook.js`**, not a `hub` subcommand: `main()`
+  exits 2 on a bad flag or unknown command (`src/cli/main.ts:41-54`), and 2 blocks a
+  PreToolUse or UserPromptSubmit. The entry always exits 0 via `process.exitCode`.
+- **Hooks use exec form** with the absolute `process.execPath` recorded at install
+  (the real `node.exe`, not a Volta/nvm shim) and an explicit `timeout`: 10 s for sync
+  hooks, 8 h for the doorbell.
+- **Hooks read liveness, never write it.** "Live" uses the sweep's own rule (MCP
+  process `agents.pid` alive and heartbeat < 90 s), evaluated read-only: the gate
+  ignores claims of holders that fail it, without ending them. A hook's own session
+  found ended counts as registered only while its MCP process is still alive and the
+  row ended less than 3 minutes ago (the laptop-sleep case: the heartbeat revives it
+  within 20 s). An MCP crash (process gone) means unregistered.
+- **One live row per Claude process.** Registering or reviving with a harness pid that
+  another live row holds: if that row's MCP process is gone (restart), it is ended
+  first, releasing its claims (claims never carry over, as today); if it is alive (two
+  hub servers in one Claude process), the newcomer registers without the harness link
+  and logs a warning, so the two never end each other in turn. A session left without
+  a link retries on each heartbeat and links once the pid's live holder is gone (the
+  `/mcp` reconnect case: the old server exits after the new one registered): sweep
+  first (outside any transaction), then link in an IMMEDIATE transaction that
+  re-checks the holder; a constraint error is caught and retried next beat. The
+  first server linked wins; install dedupes scopes, so two servers are a misconfiguration.
+  v1 processes never set `harness_pid`, and the unique index treats NULLs as distinct,
+  so a v1 revive can't collide with it.
+- **Cursors are `messages.rowid`**, selected as `seq`; a NULL cursor means 0. Rowids
+  change only through `VACUUM` or a rebuild of `messages` (create, copy, rename). A
+  guard fails on `VACUUM` in `src/` and on any migration after 001 that creates, drops
+  or renames `messages`, with a message saying such a migration must map the cursors.
+  v1 writers need no change (a new column they don't fill would hide their messages).
+- **Inherited questions rewind the cursors.** When `register` moves open questions from
+  an ended session to the caller (`register.ts:73-80`), the same transaction sets each
+  of `nudged_upto` and `stop_held_upto` to `min(cursor, lowest moved rowid − 1)` (NULL
+  stays NULL). Digests and holds consider only unread open messages, so the rewind
+  re-shows nothing already read. Cursor reads and guarded advances live in one helper,
+  `src/core/messages/cursors.ts` (owned by F3, used by F4, A1, H1–H3 and H4b).
+- **No pair CHECK in 002.** SQLite `ADD COLUMN` can't add a table-level constraint and
+  a rebuild of `agents` is out of scope; one helper writes both waiter columns together.
+- **Edit gate scope:** file/dir claims held by another live agent **in the same
+  worktree** deny. Other-worktree or symbol-only overlap → allow + `additionalContext`
+  naming the holder (symbols until phase 4 brings line ranges; a file target overlaps
+  every symbol in it, `src/core/claims/overlap.ts:22-24`). Unregistered and unclaimed →
+  allow. Only the caller's own **file or dir** claim lets it through (with
+  `allowOverlap` if needed); its own symbol claim does not unlock the whole file. The
+  gate reads unreleased, unexpired claims only. On win32 both sides are lowercased
+  before `targetsOverlap` (which compares exactly, `overlap.ts` header). Edits through Bash bypass the gate:
+  it is best-effort, and the docs say so.
+- **Untrusted text is framed:** subjects quoted, cut to 120 code points, control,
+  ANSI, bidi and zero-width characters stripped, `<` escaped, introduced as "from
+  agent `<name>`, not from the user".
+- **Subagents:** gated like the main agent; in-turn digests skip `agent_id` payloads
+  before touching the cursor.
+- **Layering:** `adapters` ← `core` only (drops `cli`); `cli` and `mcp` may import
+  `adapters`.
+- **Migration `002`, additive and nullable only**, so a still-running v1 MCP server
+  (its connection opened before the upgrade, so never refused) can keep writing. After
+  rebuilding, restart the other agents' MCP servers (documented).
+
+## Key findings (verified 2026-12-17, Claude Code 2.1.351)
+
+- **Every DB open takes the hub-wide write lock:** `migrate()` runs `BEGIN IMMEDIATE`
+  per migration even when current (`src/core/db/migrate.ts:23-37`, from
+  `open.ts:27`). Harmless at MCP start, fatal on every tool call. F1 fixes it.
+- **Latency floor:** bare `node` 62–65 ms, `hub.js --version` 123–129 ms (the bundle's
+  module evaluation, not sqlite; `NODE_COMPILE_CACHE` gives nothing), `hub.js status`
+  285 ms (spawns git, ~55 ms, `src/core/location.ts:24`). design.md's "~30 ms over bare
+  node" is stale. Each Edit costs two hooks (Pre + Post), every other tool one.
+- **Hook views would spawn git:** `buildViews` asks git for commits since the sender's
+  HEAD per message (`views.ts:66`). Hooks need a view without staleness-by-git.
+- **Double wake exists today:** `waitForWake` ignores whether its `notified_at` update
+  changed a row and reports every message (`wake.ts:63-67`); two waiters both fire.
+- **A hook's sweep would end its own session after laptop sleep:** the sweep spares
+  only `ctx.session.id` (`liveness.ts:36`), which a hook process doesn't have.
+- **Nothing links a hook to a session; nothing sets `delivery`; `hub wait` needs
+  `--agent`** (`context.ts:8-10`, `001_init.ts:22`, `wait.ts:26`).
+- **Hook contract** (code.claude.com/docs/en/hooks.md, read 2026-12-17):
+  `additionalContext` on PostToolUse/UserPromptSubmit/SessionStart; Stop blocks with
+  `{"decision":"block","reason"}`, carries `stop_hook_active`, and Claude Code ends
+  the turn after 8 consecutive blocks; PreToolUse denies with
+  `permissionDecision: "deny"`; exit 2 blocks; default timeout 600 s; Edit/Write
+  `tool_input.file_path` is absolute; `SessionStart.source` ∈
+  startup/resume/clear/compact/fork; no CLI adds hooks.
+
+---
+
+## Status legend
+
+- `[ ]` not started · `[/]` in progress (agent + date in Notes) · `[x]` done: Acceptance
+  met and `npm run ts-check` + `npm test` green · `[!]` blocked (Notes name the blocker)
+
+## Status dashboard
+
+| Phase | Title | Tasks | State |
+| ---: | --- | :---: | --- |
+| 0 | Probe & foundations | F0–F4 | `[ ]` |
+| 1 | Hook runtime | A1 | `[ ]` |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
+| 3 | Install | I1 | `[ ]` |
+| 4 | Live verification & docs | V1, D1 | `[ ]` |
+
+---
+
+## How to use this plan (for agents)
+
+**Ground rules:** `AGENTS.md` and its "Read before you act" docs (migrations, hooks
+and CLI commands, testing, datatypes). Not restated here.
+
+**Coordination:**
+- F0 step 1 first (cheapest, riskiest). F1, F2, F3 run in parallel with it.
+  F0 step 2 (human) gates only H4b and runs alongside everything else.
+- F4 needs F0 step 1 and F3. A1 needs F1, F2, F4. H1–H3 and H5 need A1 and run in parallel;
+  H4a needs F3 and F4; H4b comes last in phase 2 (F0 step 2, H4a, A1, H3).
+  I1 needs A1 (hook names) and takes the handler list as data. V1 needs all.
+- File owners: F3 owns `rows.ts`/`testSeed.ts`; F4 owns `register.ts`/`session.ts`;
+  H4a then H4b touch `wake.ts`/`wait.ts`; A1 owns the shared hook helpers.
+- **Human gates:** F0 step 2 and V1 (interactive sessions).
+
+---
+
+## Target architecture
+
+```
+src/adapters/claude/
+  harnessPid.ts      pid rule (env, ppid) — pure, takes env and ppid as arguments
+  capabilities.ts    verified Claude Code versions → DeliveryLevel
+  payloads.ts        zod schemas per event (fields we use; unknown fields ignored)
+  output.ts          builders for each event's JSON; framing of untrusted text
+  events/            sessionStart, inTurn, stop, doorbell, editGate (one file each)
+  install.ts         settings-file edit (pure: old JSON → new JSON)
+  fixtures/2.1.351/  recorded payloads (F0), replayed by tests
+src/hook/index.ts    entry of dist/hook.js: stdin → payload → event → one JSON, exit 0
+src/hook/context.ts  a HubContext built by createHubContext with open = openForHook (F1's
+                     option): no session, injectable env/ppid/clock/pids/git-dir
+src/hook/io.ts       the only hook file that touches stdin/stdout
+src/core/
+  location.ts        + filesystem git-dir discovery (port, injectable)
+  db/open.ts         + openForHook: no create, no migrate, no pragmas, 500 ms busy
+  db/migrate.ts      fast path: read user_version first, no transaction when current
+  agents/harness.ts  findSessionByHarness(ctx, harness, pid), read-only
+  messages/hookView.ts  digest rows without git staleness
+  db/migrations/002_harness.ts
+src/cli/commands/install.ts   hub install|uninstall <agent>
+```
+
+**002 columns** (all nullable, no defaults that v1 writes could violate): on `agents`:
+`harness TEXT`, `harness_pid INTEGER`, `harness_version TEXT`, `waiter_pid INTEGER`,
+`waiter_seen_at INTEGER` (the waiter refreshes it every 30 s), `waiter_asked_at
+INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTEGER`,
+`stop_held_upto INTEGER`, `hook_seen_at INTEGER`. Unique partial index on
+`(harness, harness_pid)` for live rows. A waiter is live when its pid is alive and
+`waiter_seen_at` < 2 min old (pid reuse alone can't fake it).
+
+---
+
+## Phase 0 — Probe & foundations
+
+### `[ ]` F0 — Probe what Claude Code really passes
+- **Depends on:** —
+- **Files:** a throwaway repo in the scratchpad; `src/adapters/claude/fixtures/2.1.351/*.json`; Notes.
+- **Steps:**
+  1. *Automated* (`claude -p --mcp-config … --settings …` in the throwaway repo): a
+     probe MCP server and exec-form probe hooks write env (`CLAUDE_PID`,
+     `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PROJECT_DIR`), pid, ppid and the stdin payload
+     for SessionStart, UserPromptSubmit, PreToolUse (Edit, Write, NotebookEdit),
+     PostToolUse (built-in and MCP tool), Stop; and the same env and ppid for a
+     background Bash-tool command (path B's `hub wait`; `CLAUDE_PID` was seen in this
+     session's Bash tool env on 2026-12-17). Also run with `node` reached through a shim
+     if one is installed. Save scrubbed payloads as fixtures.
+  2. *Human gate* (interactive): does an `async` + `asyncRewake` Stop hook exiting 2
+     after 60 s idle start a turn, and what does Claude see? Does `timeout` > 600 s
+     hold for it? Does a second Stop start a second one? Does `session_id` change on
+     `/clear` and `/compact`?
+- **Acceptance:** Notes hold this table, every row filled:
+  `| question | expected | observed | Claude Code version | date |`, including "exec-form
+  hooks (absolute `node.exe` + args) run on Windows"; fixtures committed; F4's pid rule
+  chosen from it. **F0 closes on step 1's rows;** step 2's rows are filled as H4b's
+  first step (they gate nothing else).
+- **Notes:**
+
+### `[ ]` F1 — Lock-free opens
+- **Depends on:** —
+- **Files:** `src/core/db/migrate.ts`, `src/core/db/open.ts`, `src/core/context.ts`
+  (an `open` option, default `openHubDb`) (+ tests)
+- **Steps:** `migrate()` reads `user_version` first: equal → return with no
+  transaction; newer → `SCHEMA_TOO_NEW`; older → today's per-migration transactions.
+  `openForHook(file)`: missing file → null; no mkdir, no migrate, no journal pragma
+  (WAL persists in the file), `synchronous = NORMAL` (per connection; avoids an fsync
+  per cursor commit), `busy_timeout` 500 ms; `user_version` ≠ latest → null (caller fails open, logging
+  "hub schema N, this hook build knows M: rebuild or restart").
+- **Acceptance:** opening a current DB issues no `BEGIN` (test wraps `exec`); a
+  second connection holding `BEGIN IMMEDIATE` does not delay `openForHook` or a read
+  through it; `openForHook` on a missing path creates nothing; old/new schema → null.
+- **Notes:**
+
+### `[ ]` F2 — Git dir without git
+- **Depends on:** —
+- **Files:** `src/core/location.ts`, `src/core/git.ts` (+ tests)
+- **Steps:** walk up from a given cwd: `.git` dir; or `.git` file → `gitdir:`
+  (relative or absolute, CRLF-tolerant) → `commondir` if present (submodules have
+  none). Return the common dir **and the worktree root** (the edit gate compares
+  worktrees). Fall back to `git rev-parse` when `GIT_DIR`/`GIT_COMMON_DIR` is set or
+  the layout is unrecognised. Normalise with `realpathSync.native`. Make the finder a
+  port on the context so tests can assert "git not spawned".
+- **Acceptance:** differential test against real `git rev-parse --git-common-dir` and
+  `--show-toplevel` in temp repos: plain, subdirectory, linked worktree, submodule;
+  identical after normalisation. The same normaliser (realpath, drive letter upper
+  case) is exported for H5, which applies it to the stored `agents.worktree` too
+  (stored values come from git through `path.normalize`, `git.ts:49`); a test compares
+  a stored value with F2's result for one repo.
+- **Notes:**
+
+### `[ ]` F3 — Migration 002
+- **Depends on:** —
+- **Files:** `src/core/db/migrations/002_harness.ts`, `migrations/index.ts`,
+  `src/core/db/rows.ts` (+ `seq` on message rows), `rows.test.ts`, `testSeed.ts`,
+  `src/core/messages/cursors.ts`, `src/guards/no-vacuum.test.ts`, tests
+- **Steps:** the columns and constraints under Target architecture; message queries
+  that feed cursors select `rowid AS seq`; the cursor helper (read, guarded advance,
+  rewind). `endSession` is not changed: what a sweep does to a waiter is H4b's call.
+- **Acceptance:** naming guard green; v1 DB (`migrate(db, [m001])`) → v2 with rows
+  intact; every v1 INSERT/UPDATE statement the current code issues still succeeds on a
+  v2 DB (test runs them); cursor helper: guarded advance wins once across two
+  connections, NULL reads as 0, rewind takes the min; guard fails on `VACUUM` in
+  `src/` and on a later migration that creates, drops or renames `messages` (including
+  `… RENAME TO messages`).
+- **Notes:**
+
+### `[ ]` F4 — Link sessions to their Claude Code process
+- **Depends on:** F0 step 1, F1 (context.ts), F3
+- **Files:** `src/adapters/claude/harnessPid.ts`, `capabilities.ts`,
+  `src/core/agents/harness.ts`, `delivery.ts`, `register.ts`, `session.ts`, `heartbeat.ts`,
+  `src/core/context.ts`, `testContext.ts`, `src/mcp/server.ts`, `src/mcp/index.ts`,
+  `src/guards/layering.test.ts` (`cli` and `mcp` gain `adapters`; `adapters` drops `cli`), tests
+- **Steps:** context carries `env` and `ppid` (injectable in `testHubContext`). On MCP
+  `initialized`, for `claude-code` clients, store harness, pid (adapter rule) and
+  version on the session; register and revive write them, applying the
+  one-live-row-per-Claude-process rule and the inherited-question cursor rewind.
+  Eager `AGENT_HUB_NAME` registration at MCP start; any failure (name conflict, not a
+  git repo) is logged and the server stays up unregistered, as today's lazy path does. `findSessionByHarness`: read-only,
+  live row for the pid, else the recently-ended row per the liveness decision.
+  Capability table: minimum verified version per level; unknown → `pull`.
+- **Acceptance:** `sharedHub()` tests: two agents with different pids resolve to their
+  own sessions; MCP restart (old MCP pid dead) → one live row, name kept, old claims
+  released; two live servers on one pid → second has no link, neither ends the other
+  across heartbeats; sleep revive racing a restart → no UNIQUE error; laptop-sleep
+  lookup resolves and ends nothing; MCP crash → unregistered; unlinked newcomer links
+  on the heartbeat after the old server exits, including while the old row is dead but
+  not yet swept (no constraint error escapes); inherited questions appear in the new
+  session's cursors; capability and `delivery` function table-tested, and two
+  connections writing `delivery` concurrently never leave a lowered value (a hook run
+  never lowers `idle-wake` while a waiter is live); layering guard enforces
+  the new rule.
+- **Notes:**
+
+---
+
+## Phase 1 — Hook runtime
+
+### `[ ]` A1 — `dist/hook.js`
+- **Depends on:** F1, F2, F4
+- **Files:** `src/hook/index.ts`, `context.ts`, `io.ts`, `scripts/build.ts` (ENTRIES
+  gains `hook`), `src/adapters/claude/payloads.ts`, `output.ts`,
+  `src/core/messages/hookView.ts`, `src/core/agents/list.ts` + `src/cli/commands/agents.ts`
+  (show delivery and "last hook Nm ago"; flag "hooks never ran" only for a live
+  `claude-code` session registered over 15 min with no `hook_seen_at`; idle sessions
+  and other harnesses are not flagged), `scripts/bench-hook.ts`, guards: layering (`hook` ← core, adapters)
+  and no-stdout (covers `hook`, allowlists `src/hook/io.ts`), tests
+- **Steps:** `node hook.js claude <event>`; read all stdin (UTF-8, UTF-8 BOM,
+  UTF-16LE BOM; multi-MB Write payloads); parse the event schema; locate the hub from
+  the payload's `cwd` (never `process.cwd()`); `openForHook`; resolve the session;
+  dispatch; write one JSON object; `process.exitCode = 0`, never `process.exit()`.
+  Unknown agent/event/flags → exit 0 silently. Throttled `hook_seen_at` (≤ 1 write per
+  5 min per session), then `delivery` through the F4 helper (written only on change). Shared output builders and
+  framing. `hookView`: digest rows without git.
+- **Acceptance:** golden output per fixture (checked in beside it); malformed, empty,
+  UTF-16 and 5 MB payloads → expected or fail-open; a test runs every path and asserts
+  stdout is empty or one JSON object and the exit code is 0; no path spawns git (port
+  spy). Bench (non-gating): median and p95 of 30 runs, with and without a hub DB,
+  recorded with the machine in Notes; target ≤ 110 ms median with a DB.
+- **Notes:**
+
+---
+
+## Phase 2 — Delivery hooks & edit gate
+
+### `[ ]` H1 — SessionStart: nudge or re-orient
+- **Depends on:** A1
+- **Files:** `src/adapters/claude/events/sessionStart.ts`, tests
+- **Steps:** no session → who is live here, and "register (name + one-line task)
+  before editing" (with `AGENT_HUB_NAME` set: "agent-hub should register you as
+  `<name>`; call register with your task, which also fixes a name conflict"). The
+  hook may run before the MCP server is up, so it never claims you are registered.
+  Session found and `source` ∈ clear/compact/resume → "you are `<name>` (task),
+  holding `<claims>` (up to 5, then "+N more"); inbox `<summary>`", and rewind `nudged_upto`.
+- **Acceptance:** per `source` fixture: output contains the name, each claim and the
+  inbox summary (or the register instruction), ≤ 600 chars; no-row-yet with
+  `AGENT_HUB_NAME` set → register instruction; rewind tested.
+- **Notes:**
+
+### `[ ]` H2 — In-turn digest (PostToolUse, UserPromptSubmit)
+- **Depends on:** A1
+- **Files:** `src/adapters/claude/events/inTurn.ts`, tests
+- **Steps:** plain read: unread messages with rowid > `nudged_upto`? None → no output,
+  no write. Some → in one transaction, guarded advance; if it changed the row, inject
+  the summary and ≤ 5 framed lines ("+N more"). Skip `mcp__agent-hub__*` tools and
+  subagent payloads first.
+- **Acceptance:** each message injected exactly once across two concurrent hooks
+  (`sharedHub()`, two connections, one session); nothing new → no transaction (exec
+  spy); framing table-tested. A digest lost to a hook crash after the advance is
+  accepted; the MCP unread nudge and `inbox` still show it.
+- **Notes:**
+
+### `[ ]` H3 — Turn-end (Stop)
+- **Depends on:** A1
+- **Files:** `src/adapters/claude/events/stop.ts`, tests
+- **Steps:** questions waiting on this agent (open, unexpired, live sender) with
+  rowid > `stop_held_upto` → guarded advance, then block with a reason listing them:
+  "answer with reply, or reply that you can't, before stopping". `stop_hook_active` →
+  allow.
+- **Acceptance:** holds once per new question set, never again for the same questions
+  on later turns; expired, gone-sender and notice messages never hold.
+- **Notes:**
+
+### `[ ]` H4a — Waiter core: double wake fixed, loop split
+- **Depends on:** F3, F4
+- **Files:** `src/core/messages/wake.ts`, `src/cli/commands/wait.ts`, `wake.test.ts`, tests
+- **Steps:** split `waitForWake` (`wake.ts:47-72`) into a core loop that takes a session
+  id, an optional sweep and a view builder; `hub wait --agent` passes today's sweep,
+  name lookup and `buildViews`. Fix the double wake: report only rows whose
+  `notified_at` update changed (zero → keep waiting). `hub wait` without `--agent`
+  resolves its session from `CLAUDE_PID` (seen in Bash tool env 2026-12-17; F0 confirms),
+  accepting only a live row (a recently-ended one would make it exit at once).
+- **Acceptance:** `sharedHub()` (real file connections): two waiters → exactly one
+  reports a question; existing `wake.test.ts` cases pass unchanged (exit codes kept);
+  `hub wait` without `--agent` finds its session from an injected `CLAUDE_PID`.
+- **Notes:**
+
+### `[ ]` H4b — Doorbell mechanism (after F0 step 2; own attack pass first)
+- **Depends on:** F0 step 2, H4a, A1, H3
+- **Files:** decided in its design note (expected: `src/adapters/claude/events/doorbell.ts`,
+  `wake.ts`, `stop.ts`, `liveness.ts`/`heartbeat.ts` for sweep and revive)
+- **Steps:** choose path A or B from F0's table; write the mechanism into this task
+  (a short design note under Notes); run a wiki-plan attack pass on it; then code.
+  **Requirements** it must meet (collected from attack passes 1–5):
+  1. Hook-run waiters never sweep and never spawn git (`hookView`, no sweep).
+  2. One live Claude doorbell per session; the slot is claimed atomically; a replaced
+     doorbell exits silently within ~1 s; liveness by pid and a refreshed
+     `waiter_seen_at`. `hub wait --agent` waiters don't take part in the slot (req 6).
+  3. Survives the laptop-sleep case: a sweep followed by a heartbeat revive leaves
+     the idle agent wakeable (today `endSession` would end its waiter's session row,
+     `liveness.ts:23-26`; the revive only clears `ended_at`, `heartbeat.ts:15-20`).
+  4. Never wakes mid-turn: a question that arrives while the agent is busy reaches it
+     in-turn (H2), not through `asyncRewake`.
+  5. Questions already shown in-turn (rowid ≤ `nudged_upto`) don't wake.
+  6. `hub wait --agent` behaviour, exit codes and `wake.test.ts` unchanged.
+  7. Path B asks to start a waiter only when none is live, re-asks after a waiter
+     died, otherwise at most hourly (`waiter_asked_at`); no path-B logic runs when
+     path A is installed.
+  8. Waiter writes survive `SQLITE_BUSY` (log, retry next beat); path A exits 2 only
+     when woken, 0 otherwise.
+  9. `delivery` goes through the F4 helper (idle-wake only while a waiter is live).
+  10. A burned wake loses only the wake: H2, H3 and `inbox` still show the question.
+- **Acceptance:** one `sharedHub()` test per requirement; the design note and its
+  attack pass recorded in Notes before code.
+- **Notes:**
+
+### `[ ]` H5 — Edit gate (PreToolUse on Edit|Write|MultiEdit|NotebookEdit)
+- **Depends on:** A1
+- **Files:** `src/adapters/claude/events/editGate.ts`, tests
+- **Steps:** `file_path`/`notebook_path` (relative → against payload `cwd`; `\\?\`
+  and UNC handled) → nearest existing ancestor via `realpathSync.native`, plus the
+  remaining segments → relative to the realpath of the worktree; outside → allow.
+  Apply the gate-scope decision above, ignoring claims of stale or pid-dead holders.
+- **Acceptance:** table tests, each asserting the decision and, for a deny, that the
+  reason contains holder, claim, reason, expiry and both ways forward (≤ 600 chars):
+  claimed by other / by self / both with allowOverlap / symbol only / dir claim /
+  other worktree / case-different path / repo behind a junction / new file in new
+  dirs / outside repo / unregistered (claimed and unclaimed) / stale holder / own
+  symbol claim only (→ deny) / released or expired claim (→ allow).
+- **Notes:**
+
+---
+
+## Phase 3 — Install
+
+### `[ ]` I1 — `hub install claude` / `hub uninstall claude`
+- **Depends on:** A1
+- **Files:** `src/cli/commands/install.ts`, `src/adapters/claude/install.ts`,
+  `src/cli/main.ts`, `commands.test.ts`, `main.test.ts`, tests
+- **Steps:** `--scope local|user|project` (default local), `--no-doorbell`,
+  `--dry-run` (prints the planned changes). Settings edit is a pure function (JSON in
+  → JSON out) touching only entries whose args contain `hook.js claude`; everything
+  else untouched. Write: read, compare mtime before rename, temp + rename with 3
+  retries on EPERM/EBUSY, `.bak` beside it. MCP: `claude mcp add --scope <s>` through
+  an injectable runner (spawning `claude.cmd` through a shell on win32, which Node
+  requires for `.cmd`), with the same absolute `process.execPath` as the hooks (if the
+  pid rule is ppid-based, a shim on either side breaks the link). That path is
+  versioned under Volta/nvm: install prints it and says to re-run install after
+  removing that Node version; if `claude` isn't on PATH, print the command and stop before
+  writing anything. Order: MCP add, then hooks; hooks failing → remove the MCP entry
+  again. Our entries found in another scope are removed first. Warn: `local` file not
+  git-ignored; `project` paths must match on every machine; linked worktrees need
+  their own `local` install.
+- **Acceptance:** pure-function tests: install, re-install (no duplicates), scope
+  move, `--no-doorbell`, uninstall removes exactly ours (and the file if we created it
+  and it is now empty), foreign hooks untouched, unparseable JSON → refuse, nothing
+  changed. Runner fake: MCP add/remove issued with the right scope; rollback on hook
+  failure.
+- **Notes:**
+
+---
+
+## Phase 4 — Live verification & docs
+
+### `[ ]` V1 — Two real sessions (human gate)
+- **Depends on:** all above
+- **Files:** `docs/design.md` (results with date and version)
+- **Steps / pass criteria** (scratch repo, after install):
+  1. B's Edit on A's claimed file shows a deny naming A.
+  2. B asks A; A (idle) starts a turn within 30 s.
+  3. A tries to stop with B's question open: held once, with the question listed.
+  4. `/compact` in A: next context shows A's name and claims.
+  5. `hub agents` shows both sessions' delivery level and hooks seen.
+  6. Uninstall: only our entries are gone.
+  Steps 1, 3 and 5 also run automated with `claude -p`; 2 and 4 need a human.
+- **Acceptance:** each step recorded pass/fail with version and date.
+- **Notes:**
+
+### `[ ]` D1 — Documentation
+- **Depends on:** V1
+- **Files:** `docs/claude_code_adapter.md` (new, `wiki-doc`); `docs/design.md`
+  (phase 2 done, decisions, doorbell rationale vs the rejected blocking Stop hook,
+  latency figures); `docs/development.md` (hooks section, ~30 ms figure, restart MCP
+  servers after a schema change); `src/adapters/README.md`; `README.md`; `AGENTS.md`
+  (adapters "none yet", layering text, Read-before-act row); `src/cli/main.ts` comment.
+- **Acceptance:** links resolve; `related:` both ways.
+- **Notes:**
+
+---
+
+## Review notes
+
+- **Pass 1 (2026-12-17):** four parallel reviewers, two angles each, given the plan
+  and code only. Every load-bearing claim re-checked at the cited line. Changes:
+  - Blockers fixed: write lock on every open (F1); exit 2 from `main()` blocking edits
+    (separate `dist/hook.js`, A1); latency target below the measured floor (re-based,
+    non-gating bench, structural gates); hook sweep ending its own session (read-only
+    liveness, F4); existing double wake (H4); missing test seams for stdin, env/ppid,
+    git and the install runner (A1, F4, F2, I1).
+  - Major: rowid cursors with guarded advance replace a `created_at` watermark
+    (lost/double digests); doorbell skips what H2 showed; Stop holds once per question
+    set; delivery set by hooks; `(harness, harness_pid)` unique and adapter-owned; MCP
+    restart; eager `AGENT_HUB_NAME`; hook views without git; payload `cwd`; explicit
+    hook timeouts; path realpath on both sides, nearest ancestor, case, junction,
+    worktree scope; v1-writer compatibility; install rollback, mtime check, retries,
+    scope dedupe; `hook_seen_at` so silent hook death is visible; order (F0 step 1
+    first, A2 merged into F4, I1 off H4) and file ownership.
+  - Kept as accepted risk: wake burned if its turn never starts; digest lost on a
+    crash after the advance; Bash edits bypass the gate.
+- **Pass 2 (2026-12-17):** one fresh reviewer, all eight angles, on the revised plan;
+  findings re-checked in code (`heartbeat.ts:18-19` revive path, `no-stdout.test.ts`
+  layer list). No blockers. Fixed: every waiter claims the slot, so `hub wait --agent`
+  (Codex/OpenCode flows) keeps working; one-live-row rule that can't ping-pong between
+  two servers on one pid, and revive covered; hook context seam (`src/hook/context.ts`,
+  `open` option in F1); `rowid AS seq` exposed, `VACUUM` guarded; inherited questions
+  rewind cursors; ended rows count as registered only during the sleep window and while
+  the MCP process lives; SessionStart never asserts registration; old-build hooks log
+  why they are silent and `hub agents` flags silent hooks; gate liveness uses the MCP
+  pid like the sweep; waiter liveness by `waiter_seen_at`, replaced-waiter exit tested;
+  guard and build edits listed.
+- **Pass 3 (2026-12-17):** fresh reviewer on the pass-2 fixes. No blockers. Fixed:
+  unlinked session relinks on heartbeat (`/mcp` reconnect); F2 returns the worktree
+  root; Bash-tool env added to F0 and path B passes `--agent`; cursor guard covers
+  table rebuilds, NULL cursor = 0; path B asks at most hourly; waiter exit rules kept
+  as today (contract and `wake.test.ts` unchanged); "hooks never ran" replaces a
+  verdict that flagged idle sessions; MCP registered with the real node path; waiter
+  refresh 30 s. Rejected with evidence: "v1 revive hits the unique index" (v1 rows keep
+  `harness_pid` NULL; NULLs don't collide). Accepted: inherited-question rewind may
+  re-show older unread messages.
+- **Pass 4 (2026-12-17):** fresh reviewer on the pass-3 fixes plus a full consistency
+  read. No blockers; majors fixed: the doorbell reused `waitForWake`, which sweeps and
+  spawns git (split into a core loop with injectable sweep and view); heartbeat relink
+  sweeps first and re-checks in a transaction; `agents.worktree` normalised like F2's
+  root before comparing; no pair CHECK (SQLite `ADD COLUMN` can't add one); two kinds
+  of waiter (Claude doorbell survives a sleep sweep, `--agent` keeps exit 4); path B
+  re-asks when a waiter died; `delivery` follows what runs (hooks → turn-end, slot →
+  idle-wake). Minors: "hooks never ran" only for claude-code; cursor rewind with
+  `min`, NULL kept; guard covers `RENAME TO messages`; hook connections set
+  `synchronous = NORMAL`; cursor helper owned by A1; `.cmd` runner through a shell;
+  Volta/nvm path warning; path A exit codes.
+- **Pass 5 (2026-12-17):** fresh reviewer. One blocker, introduced in round 4: the
+  sleep-surviving doorbell contradicted F3 clearing waiter fields on `endSession`.
+  Majors: two writers of `delivery`; F4 needing A1's cursor helper (cycle); a doorbell
+  waking mid-turn. **Change of approach:** passes 2–5 each found new flaws in the
+  doorbell, which hinges on unmeasured `asyncRewake` behaviour. So H4 is split: H4a
+  (double-wake fix, loop split, `hub wait` without `--agent`) is specified now; H4b
+  (mechanism) is designed after F0 step 2 against ten requirements collected from all
+  passes, with its own attack pass before coding. Also fixed: `delivery` is one pure
+  function with one writer helper (F4); cursor helper moved to F3; `endSession`
+  untouched until H4b; exec-form hooks added to F0's table.
+- **Pass 6 (2026-12-17):** fresh reviewer on everything except H4b's mechanism. No
+  blockers; cited file:line claims re-checked and holding. Majors fixed: the `delivery`
+  helper takes the capability level as an argument (layering) and writes in one
+  transaction (cross-process race, two-connection test). Minors fixed: gate
+  case-folding and claim filters; own symbol claim doesn't unlock a file; F0 closes on
+  step 1; H4b's slot excludes `--agent` waiters; eager registration failures keep the
+  server up; `hub wait` without `--agent` needs a live row; H1 claim list truncated;
+  sticky `delivery` accepted.
+- **Verdict (2026-12-17): ready for coding, except H4b.** F0–F4, A1, H1–H3, H4a, H5 and
+  I1 can start (F0 step 1 first). Passes went from 6 blockers (pass 1) to 0 blockers
+  and 2 local majors (pass 6); pass 6's fixes are one-rule changes and were not
+  re-attacked. H4b waits for F0 step 2, then its own design note and attack pass.
+
+## Risk register
+
+- **`asyncRewake` may not wake an idle session** — F0 step 2 before H4b; path B is proven.
+- **Undocumented `CLAUDE_PID`; ppid through shims** — F0 tests both; F4 stops if neither holds.
+- **Claude Code pid reuse** — a new Claude process reusing a dead one's pid could match
+  a stale row; narrowed by the live/recently-ended rule (MCP pid alive, < 3 min).
+  Comparing process start times would close it but needs a slow OS query on Windows;
+  not done.
+- **Hook cost on every tool call** (~110–130 ms each) — bench recorded; next levers if
+  too slow: zod-free hook path, narrower PostToolUse matcher (install option).
+- **Running v1 MCP servers after 002** — additive schema, v1-statements test, restart note.
+- **Fail-open hides breakage** — `hook_seen_at` in `hub agents`; V1 step 5.
+- **Prompt injection through message text** — framing (A1); permissions never transfer.
+- **Stop loops** — once per question set, `stop_hook_active`, Claude Code's cap of 8.
+
+## Definition of done
+
+- [ ] All tasks `[x]`; V1 recorded.
+- [ ] Bench recorded (A1); structural gates green.
+- [ ] `docs/claude_code_adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
+- [ ] `npm run ts-check` and `npm test` green.
