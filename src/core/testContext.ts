@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import { createHubContext, type HubContext } from './context';
 import type { DbOpener } from './db/open';
+import type { GitDirFinder } from './gitDirs';
 import type { GitPort } from './git';
 import { createLogger } from './log';
 import { BranchName, EpochMs, GitSha } from './schemas';
@@ -45,6 +46,7 @@ export interface TestContextOptions {
   git?: GitPort;
   env?: NodeJS.ProcessEnv;
   open?: DbOpener;
+  findGitDirs?: GitDirFinder;
 }
 
 export function testHubContext(opts: TestContextOptions = {}): HubContext & { logs: string[] } {
@@ -59,6 +61,7 @@ export function testHubContext(opts: TestContextOptions = {}): HubContext & { lo
     isPidAlive: opts.isPidAlive ?? (() => true),
     git: opts.git ?? fakeGit(),
     ...(opts.open ? { open: opts.open } : {}),
+    ...(opts.findGitDirs ? { findGitDirs: opts.findGitDirs } : {}),
   });
   return Object.assign(ctx, { logs });
 }

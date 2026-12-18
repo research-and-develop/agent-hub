@@ -14,6 +14,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openHubDb, type DbOpener } from './db/open';
 import { HubError } from './errors';
 import { createGitPort, type GitPort } from './git';
+import { locateGitDirs, type GitDirFinder, type GitDirs } from './gitDirs';
 import { resolveHubLocation, type HubLocation } from './location';
 import { createLogger, type Logger } from './log';
 import { AgentName, Pid, nowMs, type AgentKind, type EpochMs, type SessionId } from './schemas';
@@ -35,6 +36,8 @@ export interface HubContext {
   now(): EpochMs;
   isPidAlive(pid: number): boolean;
   location(): HubLocation;
+  /** This cwd's common git dir and worktree root (read from disk; git only as fallback). */
+  gitDirs(): GitDirs;
   db(): DatabaseSync;
   close(): void;
 }
@@ -59,6 +62,8 @@ export function createHubContext(opts: {
   git?: GitPort;
   /** How to open the hub file. Hooks pass `openForHook` (no create, no migrate). */
   open?: DbOpener;
+  /** How to find git dirs. Default `locateGitDirs`; tests inject one to count calls. */
+  findGitDirs?: GitDirFinder;
 }): HubContext {
   const log = opts.log ?? createLogger('agent-hub');
   let location: HubLocation | undefined;
@@ -67,7 +72,11 @@ export function createHubContext(opts: {
   const named = rawName ? AgentName.safeParse(rawName) : null;
   if (named && !named.success) log.warn('AGENT_HUB_NAME is not a valid agent name; ignoring it', { value: rawName });
 
-  const resolve = (): HubLocation => (location ??= resolveHubLocation({ cwd: opts.cwd, env: opts.env }));
+  let gitDirs: GitDirs | undefined;
+  const findGitDirs = opts.findGitDirs ?? locateGitDirs;
+  const resolveGitDirs = (): GitDirs => (gitDirs ??= findGitDirs(opts.cwd, opts.env));
+  const resolve = (): HubLocation =>
+    (location ??= resolveHubLocation({ cwd: opts.cwd, env: opts.env, findGitDirs: () => resolveGitDirs() }));
 
   return {
     cwd: opts.cwd,
@@ -79,6 +88,7 @@ export function createHubContext(opts: {
     now: opts.now ?? nowMs,
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,
+    gitDirs: resolveGitDirs,
     db() {
       if (!db) {
         const loc = resolve();

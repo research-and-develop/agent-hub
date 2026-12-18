@@ -14,6 +14,7 @@ const repo = path.join(sandbox, 'repo');
 const worktree = path.join(sandbox, 'wt');
 // Never let discovery climb out of the sandbox into a real repo.
 const env = { ...process.env, GIT_CEILING_DIRECTORIES: sandbox };
+const ceiling = { GIT_CEILING_DIRECTORIES: sandbox };
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.email=hub@test', '-c', 'user.name=hub', ...args], { cwd, env, stdio: 'pipe', encoding: 'utf8' }).trim();
 const real = (p: string) => realpathSync.native(p).toLowerCase();
@@ -33,15 +34,15 @@ afterAll(() => {
 
 describe('resolveHubLocation', () => {
   it('defaults to <git common dir>/agent-hub.db, from any subdirectory', () => {
-    const loc = resolveHubLocation({ cwd: path.join(repo, 'src', 'deep'), env: {} });
+    const loc = resolveHubLocation({ cwd: path.join(repo, 'src', 'deep'), env: ceiling });
     expect(loc.source).toBe('git');
     expect(path.basename(loc.path)).toBe(HUB_DB_FILENAME);
     expect(real(path.dirname(loc.path))).toBe(real(path.join(repo, '.git')));
   });
 
   it('every worktree of a repo shares ONE hub', () => {
-    const fromRepo = resolveHubLocation({ cwd: repo, env: {} });
-    const fromWorktree = resolveHubLocation({ cwd: worktree, env: {} });
+    const fromRepo = resolveHubLocation({ cwd: repo, env: ceiling });
+    const fromWorktree = resolveHubLocation({ cwd: worktree, env: ceiling });
     expect(real(path.dirname(fromWorktree.path))).toBe(real(path.dirname(fromRepo.path)));
   });
 
@@ -54,7 +55,7 @@ describe('resolveHubLocation', () => {
     const outside = path.join(sandbox, 'not-a-repo');
     mkdirSync(outside, { recursive: true });
     try {
-      resolveHubLocation({ cwd: outside, env: {} });
+      resolveHubLocation({ cwd: outside, env: ceiling });
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(HubError);

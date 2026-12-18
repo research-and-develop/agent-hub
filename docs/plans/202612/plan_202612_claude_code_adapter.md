@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0, F1 done 2026-12-18.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0, F1, F2 done 2026-12-18.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -171,7 +171,7 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[/]` F0, F1 done |
+| 0 | Probe & foundations | F0–F4 | `[/]` F0, F1, F2 done |
 | 1 | Hook runtime | A1 | `[ ]` |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
@@ -311,7 +311,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   `src/core/db/open.test.ts`; removing the fast path fails two of them (the lock test
   then waits the full 5 s busy timeout).
 
-### `[ ]` F2 — Git dir without git
+### `[x]` F2 — Git dir without git
 - **Depends on:** —
 - **Files:** `src/core/location.ts`, `src/core/git.ts` (+ tests)
 - **Steps:** walk up from a given cwd: `.git` dir; or `.git` file → `gitdir:`
@@ -326,7 +326,18 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   case) is exported for H5, which applies it to the stored `agents.worktree` too
   (stored values come from git through `path.normalize`, `git.ts:49`); a test compares
   a stored value with F2's result for one repo.
-- **Notes:**
+- **Notes:** done 2026-12-18. The walk lives in a new `src/core/gitDirs.ts`
+  (`walkGitDirs`, `locateGitDirs`, `normalizeFsPath`); `git.ts`'s `gitCommonDir` became
+  `gitDirsFromGit`, the fallback only. Three outcomes: found; **none** → `NOT_A_GIT_REPO`
+  without spawning git (a hook in a non-git folder stays cheap; user-scope installs hit
+  this); unrecognised → git (`GIT_DIR`/`GIT_COMMON_DIR`/`GIT_WORK_TREE` set, a bare repo,
+  a cwd inside a git dir, a `.git` file without `gitdir:`). `GIT_CEILING_DIRECTORIES` is
+  honoured. `GitDirs.worktree` is null for a bare repo. `core.worktree` is not modelled.
+  The context gained `gitDirs()` (cached; `location()` shares the lookup) and a
+  `findGitDirs` option, so H5 gets the worktree root from `ctx.gitDirs()`. The
+  differential tests count spawns with a plain wrapper around `execFileSync`
+  (`vi.fn(actual)` broke child_process under Vitest 4); `location.test.ts` now passes
+  its ceiling to the walk explicitly.
 
 ### `[ ]` F3 — Migration 002
 - **Depends on:** —

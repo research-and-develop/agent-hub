@@ -22,13 +22,16 @@ function git(cwd: string, args: string[]): string | null {
   }
 }
 
-/** Absolute path of the repo's common git dir — shared by every worktree. */
-export function gitCommonDir(cwd: string): string {
-  const dir = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  if (!dir) {
-    throw new HubError('NOT_A_GIT_REPO', `"${cwd}" is not inside a git repository, so there is no hub to join. Run from the repo, or set AGENT_HUB_DB.`);
-  }
-  return path.normalize(dir);
+/**
+ * The repo's common git dir and this worktree's top level, asked of git.
+ * Only the fallback of `locateGitDirs` (gitDirs.ts), for layouts it doesn't
+ * read itself. null outside a repo; `worktree` null in a bare repo.
+ */
+export function gitDirsFromGit(cwd: string): { commonDir: string; worktree: string | null } | null {
+  const commonDir = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  if (!commonDir) return null;
+  const worktree = git(cwd, ['rev-parse', '--show-toplevel']);
+  return { commonDir: path.normalize(commonDir), worktree: worktree ? path.normalize(worktree) : null };
 }
 
 export interface GitContext {

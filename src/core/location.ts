@@ -8,7 +8,7 @@
  */
 import path from 'node:path';
 
-import { gitCommonDir } from './git';
+import { locateGitDirs, type GitDirFinder } from './gitDirs';
 
 export const HUB_DB_FILENAME = 'agent-hub.db';
 
@@ -17,9 +17,10 @@ export interface HubLocation {
   source: 'env' | 'git';
 }
 
-export function resolveHubLocation(opts: { cwd: string; env: NodeJS.ProcessEnv }): HubLocation {
+export function resolveHubLocation(opts: { cwd: string; env: NodeJS.ProcessEnv; findGitDirs?: GitDirFinder }): HubLocation {
   const override = opts.env.AGENT_HUB_DB?.trim();
   if (override === ':memory:') return { path: override, source: 'env' };
   if (override) return { path: path.resolve(opts.cwd, override), source: 'env' };
-  return { path: path.join(gitCommonDir(opts.cwd), HUB_DB_FILENAME), source: 'git' };
+  const { commonDir } = (opts.findGitDirs ?? locateGitDirs)(opts.cwd, opts.env);
+  return { path: path.join(commonDir, HUB_DB_FILENAME), source: 'git' };
 }
