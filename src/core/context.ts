@@ -11,7 +11,8 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { openHubDb } from './db/open';
+import { openHubDb, type DbOpener } from './db/open';
+import { HubError } from './errors';
 import { createGitPort, type GitPort } from './git';
 import { resolveHubLocation, type HubLocation } from './location';
 import { createLogger, type Logger } from './log';
@@ -56,6 +57,8 @@ export function createHubContext(opts: {
   pid?: number;
   isPidAlive?: (pid: number) => boolean;
   git?: GitPort;
+  /** How to open the hub file. Hooks pass `openForHook` (no create, no migrate). */
+  open?: DbOpener;
 }): HubContext {
   const log = opts.log ?? createLogger('agent-hub');
   let location: HubLocation | undefined;
@@ -79,7 +82,11 @@ export function createHubContext(opts: {
     db() {
       if (!db) {
         const loc = resolve();
-        db = openHubDb(loc.path);
+        const opened = (opts.open ?? openHubDb)(loc.path, log);
+        if (!opened) {
+          throw new HubError('HUB_UNAVAILABLE', `No usable agent-hub database at ${loc.path} (missing, or another schema version). Start an agent with the agent-hub MCP server here, or rebuild agent-hub.`, { path: loc.path });
+        }
+        db = opened;
         log.debug('hub db opened', { path: loc.path, source: loc.source });
       }
       return db;

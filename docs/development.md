@@ -26,6 +26,10 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
 - Append-only once released; before the first release, edit in place.
 - A DB newer than the build is refused with `SCHEMA_TOO_NEW`, without being
   touched. Never let an old binary write a newer schema.
+- `openHubDb` (MCP server, CLI) migrates; on a current DB that is one read and
+  no transaction, so opening never waits for another agent's write lock.
+  Hooks open with `openForHook`: no create, no migrate, and `null` (fail open)
+  for a missing file or any other schema version.
 
 ## MCP tools
 

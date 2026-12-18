@@ -17,6 +17,7 @@ export type HubErrorCode =
   | 'EXPIRED'
   | 'NOT_A_GIT_REPO'
   | 'SCHEMA_TOO_NEW'
+  | 'HUB_UNAVAILABLE'
   | 'INTERNAL';
 
 export class HubError<T = unknown> extends Error {

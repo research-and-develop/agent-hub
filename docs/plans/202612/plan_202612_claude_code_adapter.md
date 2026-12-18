@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0 done 2026-12-18.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0, F1 done 2026-12-18.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -171,7 +171,7 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[/]` F0 done |
+| 0 | Probe & foundations | F0–F4 | `[/]` F0, F1 done |
 | 1 | Hook runtime | A1 | `[ ]` |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
@@ -290,7 +290,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   `CLAUDE_CODE_SESSION_ID` is a possible cross-check, not the link key: it survives
   resume while the pid changes, and step 2 checks it on `/clear`.
 
-### `[ ]` F1 — Lock-free opens
+### `[x]` F1 — Lock-free opens
 - **Depends on:** —
 - **Files:** `src/core/db/migrate.ts`, `src/core/db/open.ts`, `src/core/context.ts`
   (an `open` option, default `openHubDb`) (+ tests)
@@ -303,7 +303,13 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Acceptance:** opening a current DB issues no `BEGIN` (test wraps `exec`); a
   second connection holding `BEGIN IMMEDIATE` does not delay `openForHook` or a read
   through it; `openForHook` on a missing path creates nothing; old/new schema → null.
-- **Notes:**
+- **Notes:** done 2026-12-18. `openForHook(file, log)` takes the logger and logs each
+  null reason itself (missing file, other schema, unreadable file); it also sets
+  `foreign_keys = ON`, since hooks write cursors. `createHubContext({ open })` takes a
+  `DbOpener`; a `null` open makes `ctx.db()` throw the new `HUB_UNAVAILABLE` code, which
+  A1 turns into fail-open. `testHubContext` passes `open` through. Tests in
+  `src/core/db/open.test.ts`; removing the fast path fails two of them (the lock test
+  then waits the full 5 s busy timeout).
 
 ### `[ ]` F2 — Git dir without git
 - **Depends on:** —

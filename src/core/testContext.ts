@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { createHubContext, type HubContext } from './context';
+import type { DbOpener } from './db/open';
 import type { GitPort } from './git';
 import { createLogger } from './log';
 import { BranchName, EpochMs, GitSha } from './schemas';
@@ -43,6 +44,7 @@ export interface TestContextOptions {
   isPidAlive?: (pid: number) => boolean;
   git?: GitPort;
   env?: NodeJS.ProcessEnv;
+  open?: DbOpener;
 }
 
 export function testHubContext(opts: TestContextOptions = {}): HubContext & { logs: string[] } {
@@ -56,6 +58,7 @@ export function testHubContext(opts: TestContextOptions = {}): HubContext & { lo
     pid: opts.pid ?? 4242,
     isPidAlive: opts.isPidAlive ?? (() => true),
     git: opts.git ?? fakeGit(),
+    ...(opts.open ? { open: opts.open } : {}),
   });
   return Object.assign(ctx, { logs });
 }
