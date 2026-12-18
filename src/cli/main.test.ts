@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { LATEST_SCHEMA_VERSION } from '../core/db/migrate';
 import { testHubContext } from '../core/testContext';
 import { HUB_VERSION } from '../core/version';
 import { bufferIo } from './io';
@@ -15,7 +16,7 @@ describe('hub CLI', () => {
   it('status prints a human summary', async () => {
     const r = await run('status');
     expect(r.code).toBe(0);
-    expect(r.out).toContain('schema:   v1');
+    expect(r.out).toContain(`schema:   v${LATEST_SCHEMA_VERSION}`);
     expect(r.out).toContain('AGENT_HUB_DB');
   });
 
@@ -23,7 +24,7 @@ describe('hub CLI', () => {
     const r = await run('status', '--json');
     expect(r.code).toBe(0);
     expect(r.out.split('\n')).toHaveLength(1);
-    expect(JSON.parse(r.out)).toMatchObject({ version: HUB_VERSION, schemaVersion: 1, source: 'env' });
+    expect(JSON.parse(r.out)).toMatchObject({ version: HUB_VERSION, schemaVersion: LATEST_SCHEMA_VERSION, source: 'env' });
   });
 
   it.each([

@@ -21,6 +21,7 @@ import {
   MessageBody,
   MessageId,
   MessageKind,
+  MessageSeq,
   Pid,
   SessionId,
   TaskSummary,
@@ -63,6 +64,14 @@ export const MessageRow = z.object({
   closed_reason: CloseReason.nullable(),
 });
 export type MessageRow = z.output<typeof MessageRow>;
+
+/**
+ * A message row with its position, for queries that feed delivery cursors:
+ * `SELECT rowid AS seq, * FROM messages …` (`MESSAGE_WITH_SEQ_COLUMNS`).
+ */
+export const SeqMessageRow = MessageRow.extend({ seq: MessageSeq });
+export type SeqMessageRow = z.output<typeof SeqMessageRow>;
+export const MESSAGE_WITH_SEQ_COLUMNS = 'rowid AS seq, *';
 
 export const ClaimRow = z.object({
   id: ClaimId,

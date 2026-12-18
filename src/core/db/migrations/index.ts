@@ -9,6 +9,7 @@
  * next number instead. Before the first release, editing in place is fine.
  */
 import { sql as m001 } from './001_init';
+import { sql as m002 } from './002_harness';
 
 export interface Migration {
   version: number;
@@ -16,6 +17,9 @@ export interface Migration {
   sql: string;
 }
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: 'init', sql: m001 }];
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: 'init', sql: m001 },
+  { version: 2, name: 'harness', sql: m002 },
+];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

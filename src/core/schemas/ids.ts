@@ -22,6 +22,14 @@ export type ThreadId = z.output<typeof ThreadId>;
 export const ClaimId = uuid().brand<'ClaimId'>();
 export type ClaimId = z.output<typeof ClaimId>;
 
+/**
+ * A message's position: its SQLite rowid, which only grows (the hub never
+ * deletes messages, and VACUUM is guarded against). 0 means "before every
+ * message", which is what a never-set (NULL) cursor reads as.
+ */
+export const MessageSeq = z.int('must be an integer message position').nonnegative('must be 0 or more').brand<'MessageSeq'>();
+export type MessageSeq = z.output<typeof MessageSeq>;
+
 // Minting goes through the schema too: no `as` casts to a brand anywhere.
 export const newSessionId = (): SessionId => SessionId.parse(randomUUID());
 export const newMessageId = (): MessageId => MessageId.parse(randomUUID());

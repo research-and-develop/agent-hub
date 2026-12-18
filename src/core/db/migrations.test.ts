@@ -40,6 +40,15 @@ describe('migration list', () => {
       }
     });
 
+    it('every ADD COLUMN constraint is named <table>_<what>_<ck|fk|uq>', () => {
+      for (const [, table, rest] of stripSqlComments(sql).matchAll(/ALTER TABLE (\w+) ADD COLUMN ([^;]*);/g)) {
+        const kinds = [...(rest ?? '').matchAll(/\b(CHECK|UNIQUE|REFERENCES)\b/g)].length;
+        const named = [...(rest ?? '').matchAll(/CONSTRAINT (\w+) (CHECK|UNIQUE|REFERENCES)\b/g)];
+        expect(named.length, `${table}: an unnamed column constraint in "${rest}"`).toBe(kinds);
+        for (const [, name] of named) expect(name).toMatch(new RegExp(`^${table}_[a-z0-9_]+_(ck|fk|uq)$`));
+      }
+    });
+
     it('every index is named <table>_<what>_<idx|uq>', () => {
       for (const m of stripSqlComments(sql).matchAll(/CREATE (UNIQUE )?INDEX (\w+) ON (\w+)/g)) {
         const [, unique, name, table] = m;

@@ -35,6 +35,7 @@ it gets one wrong.
 | `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)` |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
 | `SessionId` `MessageId` `ThreadId` `ClaimId` | UUID, any case | lowercase UUID | mutually incompatible brands; minted by `newXxxId()` |
+| `MessageSeq` | integer | | a message's rowid (`rowid AS seq`), ≥ 0; 0 = before every message (a NULL delivery cursor) |
 | `GitSha` | 40/64 hex, any case | lowercase | full ids only (abbreviations stop being unique); `shortSha()` for display |
 | `BranchName` | string | | `git check-ref-format --branch` rules, checked without spawning git |
 | `RepoPath` | `src\lib\x.ts`, `./src/x.ts/` | `src/lib/x.ts` | repo-relative; no `..`; **Windows-strict even on POSIX**: no `<>:"\|?*`, no segment ending in `.`/space, no `CON`/`NUL`/`COM1`… |

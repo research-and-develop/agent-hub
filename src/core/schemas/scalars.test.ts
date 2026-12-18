@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HubError } from '../errors';
 import { AgentName, DeliveryLevel, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
-import { ClaimId, MessageId, newMessageId } from './ids';
+import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
 import { RepoPath } from './repoPath';
 import { MessageBody, TaskSummary, messageSubject } from './text';
@@ -21,6 +21,21 @@ describe('AgentName', () => {
 
   it.each(['', '-x', 'x-', 'has space', 'a'.repeat(49), 'ünïcode', 'a.b'])('rejects %j', (input) => {
     expect(AgentName.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('MessageSeq', () => {
+  it.each([0, 1, 9_007_199_254_740_991])('accepts %j', (n) => {
+    expect(MessageSeq.parse(n)).toBe(n);
+  });
+  it.each([
+    [-1, 'must be 0 or more'],
+    [1.5, 'must be an integer message position'],
+    ['3', 'must be an integer message position'],
+  ])('rejects %j (%s)', (input, message) => {
+    const r = MessageSeq.safeParse(input);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toContain(message);
   });
 });
 

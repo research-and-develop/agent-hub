@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0, F1, F2 done 2026-12-18.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0–F3 done 2026-12-18.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -171,7 +171,7 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[/]` F0, F1, F2 done |
+| 0 | Probe & foundations | F0–F4 | `[/]` F0–F3 done |
 | 1 | Hook runtime | A1 | `[ ]` |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
@@ -339,7 +339,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   (`vi.fn(actual)` broke child_process under Vitest 4); `location.test.ts` now passes
   its ceiling to the walk explicitly.
 
-### `[ ]` F3 — Migration 002
+### `[x]` F3 — Migration 002
 - **Depends on:** —
 - **Files:** `src/core/db/migrations/002_harness.ts`, `migrations/index.ts`,
   `src/core/db/rows.ts` (+ `seq` on message rows), `rows.test.ts`, `testSeed.ts`,
@@ -353,7 +353,19 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   connections, NULL reads as 0, rewind takes the min; guard fails on `VACUUM` in
   `src/` and on a later migration that creates, drops or renames `messages` (including
   `… RENAME TO messages`).
-- **Notes:**
+- **Notes:** done 2026-12-18. 002 adds the nine columns, plus named column CHECKs
+  (`agents_harness_ck`: the harness kinds without `other`; pids > 0; cursors ≥ 0; all pass on
+  NULL) and `agents_live_harness_pid_uq` (partial: live rows with a `harness_pid`). The
+  naming guard now also covers `ADD COLUMN` constraints. New datatype `MessageSeq` (int ≥ 0,
+  0 = a NULL cursor); `SeqMessageRow` + `MESSAGE_WITH_SEQ_COLUMNS` (`rowid AS seq, *`) in
+  `rows.ts`. No existing query feeds a cursor yet, so none changed: A1/H1–H3 select
+  through them. `AgentRow` is unchanged (zod drops the new columns); F4 adds the fields it
+  reads. `cursors.ts`: `readCursor` (NULL → 0), `advanceCursor(seen, to)` (guard is
+  `coalesce(col, 0) = :seen`, equivalent to `IS :seen` with NULL read as 0; forward only),
+  `rewindCursors(to, names?)` (min, NULL stays), `seqBefore`. `testSeed.seedMessage`
+  returns `{ id, seq }`. `migration002.test.ts` replays 15 frozen v1 statements on v2,
+  each changing ≥ 1 row. `no-vacuum.test.ts` has a table-tested rebuild detector.
+  `main.test.ts` stopped hard-coding schema v1.
 
 ### `[ ]` F4 — Link sessions to their Claude Code process
 - **Depends on:** F0 step 1, F1 (context.ts), F3

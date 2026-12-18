@@ -11,11 +11,16 @@ import {
   ClaimReason,
   ClaimTargetString,
   EpochMs,
+  MessageBody,
+  MessageKind,
+  MessageSeq,
   Pid,
   TaskSummary,
   newClaimId,
+  newMessageId,
   newSessionId,
   type ClaimId,
+  type MessageId,
   type SessionId,
 } from '../schemas';
 
@@ -64,4 +69,23 @@ export function seedClaim(
     released: over.releasedAt === undefined || over.releasedAt === null ? null : EpochMs.parse(over.releasedAt),
   });
   return id;
+}
+
+/** A message from one seeded agent to another; returns its id and position. */
+export function seedMessage(
+  db: DatabaseSync,
+  from: SessionId,
+  to: SessionId,
+  over: { kind?: string; body?: string; at?: number } = {},
+): { id: MessageId; seq: MessageSeq } {
+  const id = newMessageId();
+  const kind = MessageKind.parse(over.kind ?? 'notice');
+  const at = EpochMs.parse(over.at ?? 1_000);
+  const result = db
+    .prepare(
+      `INSERT INTO messages (id, thread_id, from_session, to_session, kind, body, created_at, wait_until)
+       VALUES (:id, :id, :from, :to, :kind, :body, :at, :wait)`,
+    )
+    .run({ id, from, to, kind, body: MessageBody.parse(over.body ?? 'seeded message'), at, wait: kind === 'question' ? at + 900_000 : null });
+  return { id, seq: MessageSeq.parse(Number(result.lastInsertRowid)) };
 }

@@ -30,6 +30,13 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   no transaction, so opening never waits for another agent's write lock.
   Hooks open with `openForHook`: no create, no migrate, and `null` (fail open)
   for a missing file or any other schema version.
+- `messages.rowid` values are delivery cursors (`agents.nudged_upto`,
+  `stop_held_upto`; `src/core/messages/cursors.ts`). Never `VACUUM`, and never
+  rebuild `messages` (create a copy, drop, rename) in a migration unless it
+  maps the cursors in the same transaction. Guard: `no-vacuum.test.ts`.
+- A migration must leave a still-running older MCP server working: new
+  columns are nullable with no default (see `migration002.test.ts`, which
+  replays frozen v1 statements on v2).
 
 ## MCP tools
 
