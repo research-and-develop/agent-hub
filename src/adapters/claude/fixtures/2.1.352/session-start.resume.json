@@ -1,0 +1,11 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\C--work-repo\\11111111-1111-4111-8111-111111111111.jsonl",
+  "cwd": "C:\\work\\repo",
+  "hook_event_name": "SessionStart",
+  "source": "resume",
+  "seconds_since_last_response": 50,
+  "context_tokens": 27733,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0.1109
+}

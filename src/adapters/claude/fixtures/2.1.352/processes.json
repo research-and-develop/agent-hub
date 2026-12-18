@@ -1,0 +1,54 @@
+{
+  "claude_code_version": "2.1.352",
+  "probed": "2026-12-18",
+  "platform": "win32",
+  "note": "claude -p run in a throwaway repo; env.exe is the probe launcher (it unset the parent session CLAUDE* vars).",
+  "mcp-server (exec: absolute node.exe)": {
+    "CLAUDE_PID_set": false,
+    "CLAUDE_PID_is_claude_exe": false,
+    "ppid_is_claude_exe": true,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": true,
+    "parent_chain": "node.exe <- claude.exe <- env.exe"
+  },
+  "hook exec form, absolute node.exe": {
+    "CLAUDE_PID_set": true,
+    "CLAUDE_PID_is_claude_exe": true,
+    "ppid_is_claude_exe": true,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": true,
+    "parent_chain": "node.exe <- claude.exe <- env.exe"
+  },
+  "hook exec form, bare node": {
+    "CLAUDE_PID_set": true,
+    "CLAUDE_PID_is_claude_exe": true,
+    "ppid_is_claude_exe": true,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": true,
+    "parent_chain": "node.exe <- claude.exe <- env.exe"
+  },
+  "hook shell form": {
+    "CLAUDE_PID_set": true,
+    "CLAUDE_PID_is_claude_exe": true,
+    "ppid_is_claude_exe": false,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": true,
+    "parent_chain": "node.exe <- bash.exe <- bash.exe <- claude.exe <- env.exe"
+  },
+  "Bash tool, foreground": {
+    "CLAUDE_PID_set": true,
+    "CLAUDE_PID_is_claude_exe": true,
+    "ppid_is_claude_exe": false,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": false,
+    "parent_chain": "node.exe <- bash.exe <- bash.exe <- bash.exe <- claude.exe <- env.exe"
+  },
+  "Bash tool, run_in_background": {
+    "CLAUDE_PID_set": true,
+    "CLAUDE_PID_is_claude_exe": true,
+    "ppid_is_claude_exe": false,
+    "CLAUDE_CODE_SESSION_ID_matches_payload": true,
+    "CLAUDE_PROJECT_DIR_set": false,
+    "parent_chain": "node.exe <- bash.exe <- bash.exe <- bash.exe <- claude.exe <- env.exe"
+  }
+}

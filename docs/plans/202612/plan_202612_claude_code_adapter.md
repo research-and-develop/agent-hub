@@ -1,18 +1,18 @@
 ---
 type: plan
 title: Claude Code adapter (design.md phase 2)
-status: draft
+status: in-progress
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 scope: [adapters, claude-code, hooks, delivery, cli, install]
 related: []
 ---
 
 # Plan: Claude Code adapter (design.md phase 2)
 
-> ## 📝 DRAFT
-> Designed with the user 2026-12-17; five attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. No task started.
+> ## 🚧 IN PROGRESS
+> Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0 done 2026-12-18.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -171,7 +171,7 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[ ]` |
+| 0 | Probe & foundations | F0–F4 | `[/]` F0 done |
 | 1 | Hook runtime | A1 | `[ ]` |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
@@ -233,9 +233,9 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Phase 0 — Probe & foundations
 
-### `[ ]` F0 — Probe what Claude Code really passes
+### `[x]` F0 — Probe what Claude Code really passes
 - **Depends on:** —
-- **Files:** a throwaway repo in the scratchpad; `src/adapters/claude/fixtures/2.1.351/*.json`; Notes.
+- **Files:** a throwaway repo in the scratchpad; `src/adapters/claude/fixtures/2.1.352/*.json`; Notes.
 - **Steps:**
   1. *Automated* (`claude -p --mcp-config … --settings …` in the throwaway repo): a
      probe MCP server and exec-form probe hooks write env (`CLAUDE_PID`,
@@ -254,7 +254,41 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   hooks (absolute `node.exe` + args) run on Windows"; fixtures committed; F4's pid rule
   chosen from it. **F0 closes on step 1's rows;** step 2's rows are filled as H4b's
   first step (they gate nothing else).
-- **Notes:**
+- **Notes:** step 1 done 2026-12-18 (Claude Code **2.1.352**, win32): two nested
+  `claude -p` runs (startup, then `--resume`) in a throwaway repo, with the parent
+  session's `CLAUDE*` vars unset. Scrubbed payloads and per-process identity facts
+  (`processes.json`) are in `src/adapters/claude/fixtures/2.1.352/`.
+
+  | question | expected | observed | Claude Code version | date |
+  | --- | --- | --- | --- | --- |
+  | exec-form hooks (absolute `node.exe` + args) run on Windows | yes | yes; bare `node` too; shell form runs via `bash.exe` | 2.1.352 | 2026-12-18 |
+  | `--settings` hooks run under `claude -p`; SessionStart and Stop fire | yes | yes, every event fired | 2.1.352 | 2026-12-18 |
+  | hook: `CLAUDE_PID` = claude.exe | yes | yes, all three forms | 2.1.352 | 2026-12-18 |
+  | hook: `ppid` = claude.exe | exec form | exec form yes; shell form no (bash) | 2.1.352 | 2026-12-18 |
+  | MCP server: `CLAUDE_PID` set | unknown | **no**; `ppid` = claude.exe (spawned directly) | 2.1.352 | 2026-12-18 |
+  | Bash tool (fg and `run_in_background`): `CLAUDE_PID` = claude.exe | yes | yes; `ppid` is bash; `CLAUDE_PROJECT_DIR` **unset** | 2.1.352 | 2026-12-18 |
+  | `CLAUDE_CODE_SESSION_ID` = payload `session_id` | unknown | yes in hooks, MCP server and Bash tool | 2.1.352 | 2026-12-18 |
+  | resume: pid / session_id | new / same | new claude.exe pid; same `session_id`; `source=resume` | 2.1.352 | 2026-12-18 |
+  | MCP start vs SessionStart order | unknown | concurrent (3 ms apart): SessionStart can't rely on the MCP row | 2.1.352 | 2026-12-18 |
+  | Edit/Write path field | `tool_input.file_path`, absolute | yes; NotebookEdit uses `tool_input.notebook_path` (absolute) | 2.1.352 | 2026-12-18 |
+  | PostToolUse on MCP tool | `tool_name` `mcp__<server>__<tool>` | yes, plus `mcp_server: {name, source}` | 2.1.352 | 2026-12-18 |
+  | a finished background Bash task | unknown | **starts a new turn** (UserPromptSubmit with a `<task-notification>` prompt, then Stop), even under `-p` | 2.1.352 | 2026-12-18 |
+  | Stop payload | `stop_hook_active` | also `last_assistant_message`, `background_tasks[]`, `session_crons[]` | 2.1.352 | 2026-12-18 |
+  | node through a shim | — | none installed (`node` is `C:\Program Files\nodejs\node.exe`); not tested | 2.1.352 | 2026-12-18 |
+  | step 2: idle `async`+`asyncRewake` Stop hook exiting 2 starts a turn; `timeout` > 600 s holds; second Stop; `session_id` on `/clear`, `/compact` | — | *pending: H4b's first step (human)* | — | — |
+
+  **F4's pid rule, chosen:** `CLAUDE_PID` if set, else `process.ppid`. That gives
+  claude.exe in every process type probed: hooks (env), Bash tool (env), and the MCP
+  server (ppid; it gets no `CLAUDE_PID`). So the MCP server must be spawned
+  directly, as I1 does (absolute `node.exe`, no shim); I1's warning stays.
+  **Consequences for later tasks:** payload schemas must accept unknown fields (each
+  event carries more than the docs list: `prompt_id`, `permission_mode`, `effort`,
+  `model`, `context_window`). H5 reads `notebook_path` for NotebookEdit. A PostToolUse
+  matcher of `*` also fires on ToolSearch and Read (H2 cost). A background `hub wait`
+  run with the Bash tool wakes the session when it exits, at least under `-p`; Stop's
+  `background_tasks` can show whether one is already running. Both are inputs for H4b.
+  `CLAUDE_CODE_SESSION_ID` is a possible cross-check, not the link key: it survives
+  resume while the pid changes, and step 2 checks it on `/clear`.
 
 ### `[ ]` F1 — Lock-free opens
 - **Depends on:** —
