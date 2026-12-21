@@ -59,7 +59,7 @@ scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js)
 
 - Build: `npm run build` · Type check: `npm run ts-check` · Tests: `npm test`
 - Run: `node dist/mcp.js` (stdio MCP server, one per agent session) ·
-  `node dist/hub.js status | agents | who-owns <target> | wait --agent <name>`
+  `node dist/hub.js status | agents | who-owns <target> | wait [--agent <name>]`
 - Use **npm**, never pnpm/yarn.
 
 Both gates (ts-check + tests) must be green before work is done. `ts-check`

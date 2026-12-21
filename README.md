@@ -33,9 +33,11 @@ you have unread messages.
 ### CLI
 
 `hub status`, `hub agents`, `hub who-owns <target>`, and
-`hub wait --agent <name> [--timeout 8h] [--poll 1s]`, the doorbell. An idle
+`hub wait [--agent <name>] [--timeout 8h] [--poll 1s]`, the doorbell. An idle
 agent runs it in the background, and it exits when a question for that agent
-arrives (exit codes: 0 woken, 3 timeout, 4 session ended).
+arrives (exit codes: 0 woken, 3 timeout, 4 session ended). Inside Claude Code,
+`--agent` can be left out: it finds the session from `CLAUDE_PID`. Two waiters
+for one agent never both report the same question.
 
 ## Quick start
 

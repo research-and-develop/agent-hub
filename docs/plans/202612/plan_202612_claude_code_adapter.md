@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed and A1 done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1 and H4a done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -509,7 +509,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   on later turns; expired, gone-sender and notice messages never hold.
 - **Notes:**
 
-### `[ ]` H4a — Waiter core: double wake fixed, loop split
+### `[x]` H4a — Waiter core: double wake fixed, loop split
 - **Depends on:** F3, F4
 - **Files:** `src/core/messages/wake.ts`, `src/cli/commands/wait.ts`, `wake.test.ts`, tests
 - **Steps:** split `waitForWake` (`wake.ts:47-72`) into a core loop that takes a session
@@ -521,7 +521,19 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Acceptance:** `sharedHub()` (real file connections): two waiters → exactly one
   reports a question; existing `wake.test.ts` cases pass unchanged (exit codes kept);
   `hub wait` without `--agent` finds its session from an injected `CLAUDE_PID`.
-- **Notes:**
+- **Notes:** done 2026-12-21. `wake.ts`: `claimWakes(db, rows, now)` marks in one
+  IMMEDIATE transaction and returns only the rows whose `notified_at` update changed;
+  `waitForSessionWake(ctx, session, { sweep, view, timeoutMs, pollMs, signal })` is the
+  core loop (NOT_FOUND up front for an ended session; `WaitOutcome<V>` generic in the
+  view); `waitForWake(ctx, name, opts)` keeps the `--agent` path (sweep, name lookup,
+  `buildViews`). `hub wait` without `--agent`: `claudeHarnessPid(env, null)` (CLAUDE_PID
+  only; the Bash tool's parent is bash), sweep, `findSessionByHarness` accepting only
+  `live`; the restart hint repeats the invocation (`hub wait` or `hub wait --agent x`).
+  New `waiter.test.ts` (wake.test.ts untouched): two connections that both read the
+  question → exactly one claims it (mutation-checked: reporting every row fails it); two
+  concurrent waiters → one woken, one timeout (in one process the polls never interleave,
+  so this one can't catch the race; the two-connection test does); sweep flag; ended
+  session refused. CLI tests: CLAUDE_PID wake, other pid and recently-ended refused.
 
 ### `[ ]` H4b — Doorbell mechanism (after F0 step 2; own attack pass first)
 - **Depends on:** F0 step 2, H4a, A1, H3
