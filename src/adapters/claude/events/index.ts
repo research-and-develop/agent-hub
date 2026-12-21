@@ -10,6 +10,7 @@ import type { HookOutput } from '../output';
 import type { ClaudePayload } from '../payloads';
 import { inTurn } from './inTurn';
 import { sessionStart } from './sessionStart';
+import { stop } from './stop';
 
 export interface ClaudeHookCall<P extends ClaudePayload = ClaudePayload> {
   payload: P;
@@ -32,8 +33,9 @@ export function handleClaudeEvent(call: ClaudeHookCall): HookOutput | null {
     case 'UserPromptSubmit':
     case 'PostToolUse':
       return inTurn({ ...call, payload: call.payload });
+    case 'Stop':
+      return stop({ ...call, payload: call.payload });
     case 'PreToolUse': // H5
-    case 'Stop': // H3
       return null;
   }
 }

@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1 and H2 done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2 and H3 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -174,7 +174,7 @@ related: []
 | ---: | --- | :---: | --- |
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[x]` done |
-| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H4a done |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H3, H4a done |
 | 3 | Install | I1 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -521,7 +521,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   either skip removed, or a transaction on the nothing-new path each fail a test. The bench
   still measures the no-session path (it can't register a live session).
 
-### `[ ]` H3 — Turn-end (Stop)
+### `[x]` H3 — Turn-end (Stop)
 - **Depends on:** A1
 - **Files:** `src/adapters/claude/events/stop.ts`, tests
 - **Steps:** questions waiting on this agent (open, unexpired, live sender) with
@@ -530,7 +530,21 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   allow.
 - **Acceptance:** holds once per new question set, never again for the same questions
   on later turns; expired, gone-sender and notice messages never hold.
-- **Notes:**
+- **Notes:** done 2026-12-21. `events/stop.ts`: `planHold` (cursor read + `hookMessages`
+  filtered to `waitingOnYou`, no transaction) and `commitHold` (guarded `advanceCursor` of
+  `stop_held_upto` to the last listed question, one IMMEDIATE transaction), same split as H2.
+  `stop_hook_active` and subagent payloads allow before any read. Reason: summary line,
+  ≤ 5 `- "<framed subject>" from agent `x`, not from the user (id <uuid>)` lines (the id so
+  the agent can `hub_reply` without `hub_inbox` first), "+N more (hub_inbox lists them)",
+  then "Answer each with hub_reply (to: its id), or reply that you can't, before stopping.
+  You won't be held again for these." Notices between questions don't count and don't block
+  the cursor. A hold doesn't move `nudged_upto`: a question the agent ignores may still show
+  once in-turn (H2); answering or reading it hides it from both. Tested: exact text, once per
+  set, a new question holds again with only itself, `stop_hook_active`/subagent leave the
+  cursor at 0, notice/expired/gone-sender/answered/read never hold, two-connection race,
+  nothing waiting → no transaction, "+N more", framing. Mutation-checked: an unguarded
+  advance, no `stop_hook_active` check, no `waitingOnYou` filter, no subagent skip, or no
+  commit each fail a test.
 
 ### `[x]` H4a — Waiter core: double wake fixed, loop split
 - **Depends on:** F3, F4
