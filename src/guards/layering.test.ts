@@ -6,6 +6,8 @@
  *   cli       ← core, adapters. NOT mcp: dist/hub.js runs on every agent
  *               tool call (hooks), so the SDK must never be bundled into it.
  *   adapters  ← core only. Never the DB directly — via core.
+ *   hook      ← core, adapters. dist/hook.js runs on every agent tool
+ *               call: no SDK, no cli.
  *
  * `import type` is exempt (erased at build). Tests may also import vitest.
  */
@@ -20,7 +22,8 @@ const RULES: Record<string, { layers: string[]; packages: RegExp[] }> = {
   mcp: { layers: ['core', 'mcp', 'adapters'], packages: [/^zod$/, /^@modelcontextprotocol\/sdk\//] },
   cli: { layers: ['core', 'cli', 'adapters'], packages: [/^zod$/] },
   adapters: { layers: ['core', 'adapters'], packages: [/^zod$/] },
-  guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters'], packages: [] },
+  hook: { layers: ['core', 'adapters', 'hook'], packages: [/^zod$/] },
+  guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters', 'hook'], packages: [] },
 };
 
 const PACKAGE_JSON = path.join(ROOT, 'package.json');
@@ -52,6 +55,9 @@ describe('the layering rule itself', () => {
     ['adapters import the MCP SDK', at('adapters', 'x.ts'), '@modelcontextprotocol/sdk/server/mcp.js', 'may not import package'],
     ['core imports adapters', at('core', 'x.ts'), '../adapters/harness', 'core may not import adapters'],
     ['cli imports mcp', at('cli', 'x.ts'), '../mcp/server', 'cli may not import mcp'],
+    ['hook imports adapters', at('hook', 'run.ts'), '../adapters/claude/dispatch', null],
+    ['hook imports cli', at('hook', 'run.ts'), '../cli/io', 'hook may not import cli'],
+    ['hook imports mcp', at('hook', 'run.ts'), '../mcp/server', 'hook may not import mcp'],
   ])('%s', (_name, file, spec, problem) => {
     const v = violation(file, spec);
     if (problem === null) expect(v).toBeNull();

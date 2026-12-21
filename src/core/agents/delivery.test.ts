@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { HubContext } from '../context';
 import { DELIVERY_LEVELS, RegisterInput, newSessionId, type DeliveryLevel, type SessionId } from '../schemas';
 import { sharedHub } from '../testContext';
-import { WAITER_FRESH_MS, deliveryLevel, refreshDelivery } from './delivery';
+import { HOOK_SEEN_THROTTLE_MS, WAITER_FRESH_MS, deliveryLevel, noteHookRan, refreshDelivery } from './delivery';
 import { registerAgent } from './register';
 
 describe('deliveryLevel', () => {
@@ -103,5 +103,24 @@ describe('refreshDelivery', () => {
   it('an unknown session → null, nothing written', () => {
     const { hook } = setup();
     expect(refreshDelivery(hook, newSessionId(), 'turn-end')).toBeNull();
+  });
+
+  it('noteHookRan stamps at most once per throttle window, and raises the level on the first run', () => {
+    const { id, hook } = setup();
+    const seen = () => hook.db().prepare('SELECT hook_seen_at AS t FROM agents WHERE session_id = ?').get(id);
+    expect(noteHookRan(hook, id, 'turn-end')).toBe(true);
+    expect(stored(hook, id)).toEqual({ delivery: 'turn-end' });
+    const first = hub.clock.t;
+    hub.clock.advance(HOOK_SEEN_THROTTLE_MS - 1);
+    expect(noteHookRan(hook, id, 'turn-end')).toBe(false);
+    expect(seen()).toEqual({ t: first });
+    hub.clock.advance(1);
+    expect(noteHookRan(hook, id, 'turn-end')).toBe(true);
+    expect(seen()).toEqual({ t: hub.clock.t });
+  });
+
+  it('noteHookRan on an unknown session writes nothing', () => {
+    const { hook } = setup();
+    expect(noteHookRan(hook, newSessionId(), 'turn-end')).toBe(false);
   });
 });

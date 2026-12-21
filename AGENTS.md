@@ -49,9 +49,10 @@ src/core/      harness-agnostic domain, fully unit-tested:
   session.ts     requireSession — the caller's own registration
 src/mcp/       MCP server: defineTool() + one file per tool in tools/, runtime (heartbeat timer)
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
-src/adapters/  per-harness adapters: claude/ (pid rule, capabilities); see its README
+src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/); see its README
+src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
 src/guards/    repo-wide rules as tests (this repo has no linter)
-scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js)
+scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js), bench-hook
 ```
 
 ## Commands
@@ -68,15 +69,15 @@ real errors.
 ## Rules that always apply
 
 - **stdout is a protocol channel.** It is the MCP transport (`dist/mcp.js`)
-  and the hook JSON contract (`dist/hub.js hook …`). Never `console.*` or
-  `process.stdout` in core/mcp/adapters — log via `core/log.ts` (stderr);
-  CLI commands write through `CliIo`. Guard: `no-stdout.test.ts`. A stray
+  and the hook JSON contract (`dist/hook.js`). Never `console.*` or
+  `process.stdout` in core/mcp/adapters/hook — log via `core/log.ts` (stderr);
+  CLI commands write through `CliIo`, hooks through `src/hook/io.ts`. Guard: `no-stdout.test.ts`. A stray
   line fails only inside a real agent, never in a unit test.
 - **Layering:** `core` imports only zod and `node:*`; `adapters` only core;
-  `mcp` adds adapters and the MCP SDK; `cli` adds adapters and must **never**
-  import `mcp` — `dist/hub.js` runs inside hooks on
-  every agent tool call, so the SDK must not be bundled into it. Guard:
-  `layering.test.ts`.
+  `mcp` adds adapters and the MCP SDK; `cli` and `hook` add adapters and must
+  **never** import `mcp` — `dist/hook.js` runs on every agent tool call and
+  `dist/hub.js` in the background, so the SDK must not be bundled into
+  either. Guard: `layering.test.ts`.
 - **Every important value is a datatype from `src/core/schemas`**, parsed at
   every boundary (tool args, argv, hook payloads, git output, SQLite rows).
   No `as <Brand>` casts (mint with `Schema.parse`), no ad-hoc `z.string()` in

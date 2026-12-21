@@ -6,7 +6,7 @@ import { requireSession } from '../session';
 import { sharedHub, testHubContext } from '../testContext';
 import { sendMessage } from '../messages/send';
 import { heartbeat } from './heartbeat';
-import { listAgents } from './list';
+import { HOOKS_EXPECTED_AFTER_MS, listAgents } from './list';
 import { STALE_AFTER_MS, sweepDeadSessions } from './liveness';
 import { getAgent } from './queries';
 import { registerAgent } from './register';
@@ -131,6 +131,35 @@ describe('list_agents', () => {
     expect(listAgents(a)).toEqual([
       expect.objectContaining({ name: 'a', task: 'refactoring comms', you: true, claims: [] }),
       expect.objectContaining({ name: 'b', you: false }),
+    ]);
+  });
+
+  it('shows delivery and the last hook; flags a Claude session that acted 15+ min with no hook run', () => {
+    const a = hub.agent();
+    a.session.clientKind = 'claude-code';
+    const id = registerAgent(a, reg('a', 'editing')).agent.session_id;
+    const db = a.db();
+    const age = (ms: number) => db.prepare('UPDATE agents SET started_at = :t WHERE session_id = :id').run({ t: a.now() - ms, id });
+    const view = () => listAgents(a)[0];
+    age(HOOKS_EXPECTED_AFTER_MS - 1);
+    expect(view()).toMatchObject({ delivery: 'pull', lastHook: null, hooksNeverRan: false });
+    age(HOOKS_EXPECTED_AFTER_MS);
+    expect(view()?.hooksNeverRan).toBe(true);
+    db.prepare("UPDATE agents SET hook_seen_at = :t, delivery = 'turn-end' WHERE session_id = :id").run({ t: a.now() - 120_000, id });
+    expect(view()).toMatchObject({ delivery: 'turn-end', lastHook: '2m ago', hooksNeverRan: false });
+  });
+
+  it('does not flag an idle auto-registered session, nor other harnesses', () => {
+    const idle = hub.agent({ env: { AGENT_HUB_NAME: 'idle' } });
+    idle.session.clientKind = 'claude-code';
+    requireSession(idle);
+    const codex = hub.agent();
+    codex.session.clientKind = 'codex';
+    registerAgent(codex, reg('codex', 'editing'));
+    idle.db().prepare('UPDATE agents SET started_at = started_at - :ms').run({ ms: HOOKS_EXPECTED_AFTER_MS });
+    expect(listAgents(idle).map((v) => [v.name, v.hooksNeverRan])).toEqual([
+      ['codex', false],
+      ['idle', false],
     ]);
   });
 });

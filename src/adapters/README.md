@@ -16,6 +16,8 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
    server and the CLI.
 
 `claude/` is being built (plan: `docs/plans/202612/plan_202612_claude_code_adapter.md`):
-so far its pid rule (`harnessPid.ts`) and capability table (`capabilities.ts`).
+its pid rule (`harnessPid.ts`), capability table (`capabilities.ts`), payload
+schemas (`payloads.ts`), output builders and framing (`output.ts`), and the
+dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`.
 `harness.ts` maps an MCP client to its harness and process. An adapter imports
 core only; `mcp` and `cli` import adapters.

@@ -3,6 +3,7 @@
  * see docs/datatypes.md for the rules each enforces and why.
  */
 export * from './agent';
+export * from './fsPath';
 export * from './git';
 export * from './ids';
 export * from './inputs';

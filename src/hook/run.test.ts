@@ -1,0 +1,160 @@
+/**
+ * dist/hook.js end to end, minus the process: every path writes nothing or
+ * exactly one JSON object, never throws (the entry always exits 0), never
+ * spawns a process, and each recorded payload gives its expected output.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { registerAgent } from '../core/agents/register';
+import { createLogger } from '../core/log';
+import { EpochMs, HarnessVersion, Pid, RegisterInput } from '../core/schemas';
+import { sharedHub } from '../core/testContext';
+import { createHookContext } from './context';
+import type { HookIo } from './io';
+import { runHook, type RunHookOptions } from './run';
+
+const spawned = vi.hoisted(() => ({ n: 0 }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const count =
+    <F extends (...a: never[]) => unknown>(f: F) =>
+    (...args: Parameters<F>) => {
+      spawned.n++;
+      return f(...args);
+    };
+  return {
+    ...actual,
+    execFileSync: count(actual.execFileSync),
+    execSync: count(actual.execSync),
+    spawnSync: count(actual.spawnSync),
+    spawn: count(actual.spawn),
+    exec: count(actual.exec),
+    execFile: count(actual.execFile),
+  };
+});
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'adapters', 'claude', 'fixtures', '2.1.352');
+const CLAUDE = 777;
+
+let hub = sharedHub();
+let dbPath = '';
+beforeEach(() => {
+  spawned.n = 0;
+  const mcp = hub.agent({ ppid: CLAUDE });
+  mcp.session.clientKind = 'claude-code';
+  mcp.session.harness = { kind: 'claude-code', pid: Pid.parse(CLAUDE), version: HarnessVersion.parse('2.1.352') };
+  registerAgent(mcp, RegisterInput.parse({ name: 'worker', task: 'testing hooks' }));
+  dbPath = String(mcp.location().path);
+});
+afterEach(() => {
+  expect(spawned.n, 'a hook path spawned a process').toBe(0);
+  hub.cleanup();
+  hub = sharedHub();
+});
+
+function harness(input: Buffer | string, over: Partial<RunHookOptions> = {}) {
+  const writes: string[] = [];
+  const logs: string[] = [];
+  const io: HookIo = { readAll: async () => (typeof input === 'string' ? Buffer.from(input) : input), write: (j) => void writes.push(j) };
+  const log = createLogger('hook-test', { level: 'debug', sink: (l) => logs.push(l) });
+  const env = { AGENT_HUB_DB: dbPath, CLAUDE_PID: String(CLAUDE) };
+  const opts: RunHookOptions = {
+    io,
+    env,
+    ppid: Pid.parse(1),
+    log,
+    openContext: (cwd) => createHookContext(cwd, { env, log, isPidAlive: () => true, now: () => EpochMs.parse(hub.clock.t) }),
+    ...over,
+  };
+  return { writes, logs, run: (argv: string[]) => runHook(argv, opts) };
+}
+
+/** The contract: nothing, or one line holding one JSON object. */
+function expectContract(writes: string[]) {
+  expect(writes.length).toBeLessThanOrEqual(1);
+  for (const w of writes) {
+    expect(w).not.toContain('\n');
+    expect(typeof JSON.parse(w)).toBe('object');
+  }
+}
+
+const payloadFixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json') && f !== 'processes.json');
+const EVENT_OF: Record<string, string> = {
+  SessionStart: 'session-start',
+  UserPromptSubmit: 'user-prompt-submit',
+  PostToolUse: 'post-tool-use',
+  PreToolUse: 'pre-tool-use',
+  Stop: 'stop',
+};
+
+describe('recorded payloads → expected output (golden, beside each fixture)', () => {
+  it.each(payloadFixtures)('%s', async (file) => {
+    const raw = readFileSync(path.join(FIXTURES, file), 'utf8');
+    const event = EVENT_OF[(JSON.parse(raw) as { hook_event_name: string }).hook_event_name] ?? 'unknown';
+    const expected: unknown = JSON.parse(readFileSync(path.join(FIXTURES, file.replace(/\.json$/, '.expected.json')), 'utf8'));
+    const h = harness(raw);
+    await h.run(['claude', event]);
+    expectContract(h.writes);
+    expect(h.writes.length === 0 ? null : JSON.parse(h.writes[0] ?? '')).toEqual(expected);
+    // The run found the session through CLAUDE_PID: it stamped that hooks run.
+    const ctx = hub.agent();
+    expect(ctx.db().prepare("SELECT hook_seen_at AS t FROM agents WHERE name = 'worker'").get()).toEqual({ t: hub.clock.t });
+  });
+});
+
+describe('every path fails open', () => {
+  const startup = readFileSync(path.join(FIXTURES, 'session-start.startup.json'), 'utf8');
+  const big = JSON.stringify({ ...JSON.parse(startup), extra: 'x'.repeat(5 * 1024 * 1024) });
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(startup, 'utf16le')]);
+  it.each([
+    ['no arguments', [], startup],
+    ['unknown agent', ['codex', 'stop'], startup],
+    ['no event', ['claude'], startup],
+    ['unknown event', ['claude', 'pre-compact'], startup],
+    ['an extra flag', ['claude', 'session-start', '--verbose'], startup],
+    ['empty stdin', ['claude', 'session-start'], ''],
+    ['malformed JSON', ['claude', 'session-start'], '{"cwd":'],
+    ['JSON but not an object', ['claude', 'session-start'], '[1,2]'],
+    ['payload of another event', ['claude', 'stop'], startup],
+    ['relative cwd', ['claude', 'session-start'], JSON.stringify({ ...JSON.parse(startup), cwd: 'repo' })],
+    ['UTF-16LE payload', ['claude', 'session-start'], utf16],
+    ['5 MB payload', ['claude', 'session-start'], big],
+  ] as const)('%s', async (_name, argv, input) => {
+    const h = harness(input);
+    await expect(h.run([...argv])).resolves.toBeUndefined();
+    expectContract(h.writes);
+  });
+
+  it('no hub at the payload cwd (no AGENT_HUB_DB, no repo) → no output, no throw', async () => {
+    const h = harness(JSON.stringify({ ...JSON.parse(startup), cwd: path.parse(process.cwd()).root }), {
+      env: {},
+      openContext: (cwd) => createHookContext(cwd, { env: { GIT_CEILING_DIRECTORIES: path.parse(process.cwd()).root }, log: createLogger('t', { level: 'silent' }) }),
+    });
+    await h.run(['claude', 'session-start']);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('an adapter answer is written once, as one JSON line', async () => {
+    const h = harness(startup, { adapters: { fake: () => ({ hookSpecificOutput: { additionalContext: 'a\nb' } }) } });
+    await h.run(['fake', 'x']);
+    expectContract(h.writes);
+    expect(JSON.parse(h.writes[0] ?? '')).toEqual({ hookSpecificOutput: { additionalContext: 'a\nb' } });
+  });
+
+  it('an adapter that throws → no output, a warning on stderr', async () => {
+    const h = harness(startup, {
+      adapters: {
+        fake: () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    await expect(h.run(['fake', 'x'])).resolves.toBeUndefined();
+    expect(h.writes).toEqual([]);
+    expect(h.logs.join('\n')).toMatch(/fail open/);
+  });
+});

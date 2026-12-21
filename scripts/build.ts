@@ -19,6 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRIES = [
   { in: 'src/mcp/index.ts', out: 'mcp' },
   { in: 'src/cli/index.ts', out: 'hub' },
+  { in: 'src/hook/index.ts', out: 'hook' },
 ];
 
 rmSync(path.join(root, 'dist'), { recursive: true, force: true });

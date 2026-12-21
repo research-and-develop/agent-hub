@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed and A1 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -173,7 +173,7 @@ related: []
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
-| 1 | Hook runtime | A1 | `[ ]` |
+| 1 | Hook runtime | A1 | `[x]` done |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
@@ -419,7 +419,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Phase 1 — Hook runtime
 
-### `[ ]` A1 — `dist/hook.js`
+### `[x]` A1 — `dist/hook.js`
 - **Depends on:** F1, F2, F4
 - **Files:** `src/hook/index.ts`, `context.ts`, `io.ts`, `scripts/build.ts` (ENTRIES
   gains `hook`), `src/adapters/claude/payloads.ts`, `output.ts`,
@@ -440,7 +440,32 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   stdout is empty or one JSON object and the exit code is 0; no path spawns git (port
   spy). Bench (non-gating): median and p95 of 30 runs, with and without a hub DB,
   recorded with the machine in Notes; target ≤ 110 ms median with a DB.
-- **Notes:**
+- **Notes:** done 2026-12-21. Split: `src/hook/` is process plumbing (`io.ts` the only
+  stdin/stdout file; `input.ts` BOM/UTF-16LE decode; `context.ts` `createHookContext`:
+  `openForHook`, `NO_GIT` port, walk-only git dirs so an unreadable layout means no hub,
+  never a spawn; `run.ts` `runHook`, adapter table `{ claude }`; `index.ts` entry,
+  `process.exitCode = 0`). `src/adapters/hook.ts` is the adapter contract (`HookDeps`,
+  `HookAdapter`). `adapters/claude/dispatch.ts` parses (`ClaudePayload`, a discriminated
+  union on `hook_event_name`; CLI event names `session-start`, `user-prompt-submit`,
+  `post-tool-use`, `pre-tool-use`, `stop` must match it), looks the session up
+  (`findSessionByHarness`; no hub → `ctx: null`), calls `noteHookRan` (core `delivery.ts`:
+  guarded throttled `hook_seen_at` stamp, then `refreshDelivery` only when it stamped; a
+  busy hub skips it), then `events/index.ts` `handleClaudeEvent` (a switch; every event
+  returns null until H1/H2/H3/H5 add their files). `output.ts`: `addContext`, `blockStop`,
+  `denyTool` (never emits "allow"), `cleanUntrusted` (ANSI/OSC, C0/C1, bidi, zero-width
+  stripped; `<` and `"` escaped; 120 code points), `framedSubject`. New datatype
+  `AbsolutePath` (payload `cwd`). `core/messages/hookView.ts` `hookMessages(ctx, me,
+  after)`: unread open rows past a cursor, staleness without git, sender liveness by the
+  sweep's rule read-only. `hub agents` / `hub_list_agents`: `delivery`, `lastHook`,
+  `hooksNeverRan` (claude-code, ≥ 15 min, no `hook_seen_at`, task not the auto-register
+  placeholder: an idle eagerly registered session isn't flagged). Goldens:
+  `fixtures/2.1.352/<name>.expected.json`, all `null` until the H tasks; the golden test
+  also asserts the run stamped `hook_seen_at` (session found via `CLAUDE_PID`). Every-path
+  test with a `node:child_process` spawn counter (0 spawns). Built bundle: always exit 0,
+  no MCP SDK inside (470 KB). **Bench** (`npm run bench:hook`, 2026-12-21, Windows 11
+  10.0.26300, i7-12800H, node 24.18.0; 30 runs after 3 warm-up; lookup misses, no
+  registered session): bare node 34.6 / 40.1 ms (median / p95), hook without a DB 64.9 /
+  68.2 ms, hook with a DB 67.7 / 72.7 ms: target met.
 
 ---
 

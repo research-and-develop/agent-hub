@@ -6,16 +6,17 @@
  * - src/core, src/mcp, src/adapters: no console.*, no process.stdout. Log
  *   through core/log.ts (stderr).
  * - src/cli: only cli/io.ts touches stdout; commands write through CliIo.
+ * - src/hook: only hook/io.ts touches stdout (one JSON object per run).
  */
 import { describe, expect, it } from 'vitest';
 
 import { SRC, isTestFile, layerOf, listTsFiles, readCode, rel } from './sourceFiles';
 
 const BANNED = /\bconsole\s*\.\s*\w+|\bprocess\s*\.\s*stdout\b/;
-const ALLOWED = new Set(['src/cli/io.ts']);
+const ALLOWED = new Set(['src/cli/io.ts', 'src/hook/io.ts']);
 
 const files = listTsFiles(SRC).filter(
-  (f) => !isTestFile(f) && ['core', 'mcp', 'cli', 'adapters'].includes(layerOf(f)) && !ALLOWED.has(rel(f)),
+  (f) => !isTestFile(f) && ['core', 'mcp', 'cli', 'adapters', 'hook'].includes(layerOf(f)) && !ALLOWED.has(rel(f)),
 );
 
 describe('nothing writes to stdout behind the protocol\'s back', () => {

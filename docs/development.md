@@ -58,10 +58,16 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
 
 - One file per command in `src/cli/commands/`, dispatched by `main()`;
   output goes through `CliIo`, never `console.*`.
-- `dist/hub.js` runs inside hooks on every agent tool call: hooks call
-  `node <abs path>/dist/hub.js`, never `npx` or `tsx` (each adds hundreds of
-  ms). The bundle is minified for startup time (~30 ms over bare `node`), and
-  `cli` never imports `mcp`, so the MCP SDK stays out of it.
+- Hooks run `dist/hook.js` (`src/hook/`), its own entry, on every agent tool
+  call: `node <abs path>/dist/hook.js claude <event>`, never `npx` or `tsx`
+  (each adds hundreds of ms). It always exits 0 and writes one JSON object or
+  nothing; every failure fails open. It opens the hub with `openForHook`,
+  never spawns git (walk-only git dirs, no git port) and never sweeps.
+  Measure with `npm run build && npm run bench:hook` (2026-12-21, i7-12800H:
+  bare node 35 ms, hook with a hub DB 68 ms median).
+- Each event's recorded payload has its expected output beside it
+  (`fixtures/<version>/<name>.expected.json`, `null` = no output), replayed by
+  `src/hook/run.test.ts`.
 - Adapter contract (capabilities per verified version, recorded payload
   fixtures): [`src/adapters/README.md`](../src/adapters/README.md).
 

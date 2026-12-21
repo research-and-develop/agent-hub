@@ -41,7 +41,8 @@ export interface FullMessageView extends MessageView {
 
 const ClaimState = z.object({ id: ClaimId, released_at: EpochMs.nullable(), expires_at: EpochMs });
 
-function releasedClaims(ctx: HubContext, rows: MessageRow[], now: number): Set<string> {
+/** Claim ids (among the rows' `about_claim_id`s) released or expired by `now`. */
+export function releasedClaims(ctx: HubContext, rows: MessageRow[], now: number): Set<string> {
   const ids = [...new Set(rows.flatMap((r) => (r.about_claim_id ? [r.about_claim_id] : [])))];
   if (ids.length === 0) return new Set();
   const states = decodeRows(

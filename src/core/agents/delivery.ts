@@ -22,6 +22,8 @@ import { withImmediateTx } from '../db/tx';
 import { DeliveryLevel, EpochMs, Pid, minDelivery, type SessionId } from '../schemas';
 
 export const WAITER_FRESH_MS = 2 * 60_000;
+/** A hook records that it ran at most this often per session (each record is a write). */
+export const HOOK_SEEN_THROTTLE_MS = 5 * 60_000;
 
 export interface DeliveryFacts {
   capability: DeliveryLevel;
@@ -73,4 +75,24 @@ export function refreshDelivery(ctx: HubContext, session: SessionId, capability:
     }
     return now?.level ?? null;
   });
+}
+
+/**
+ * A hook ran for this session: stamp `hook_seen_at` (at most once per
+ * `HOOK_SEEN_THROTTLE_MS`), and when it did, recompute the level. One
+ * statement plus `refreshDelivery`; never call it inside a transaction.
+ * Returns whether it wrote the stamp.
+ */
+export function noteHookRan(ctx: HubContext, session: SessionId, capability: DeliveryLevel): boolean {
+  const now = ctx.now();
+  const changed = ctx
+    .db()
+    .prepare(
+      `UPDATE agents SET hook_seen_at = :now
+       WHERE session_id = :session AND (hook_seen_at IS NULL OR hook_seen_at <= :due)`,
+    )
+    .run({ session, now, due: now - HOOK_SEEN_THROTTLE_MS }).changes;
+  if (Number(changed) === 0) return false;
+  refreshDelivery(ctx, session, capability);
+  return true;
 }
