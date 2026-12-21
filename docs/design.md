@@ -169,8 +169,10 @@ claimed, so ask, don't fix").
    Verified with real processes on Windows: two `dist/mcp.js` servers over
    stdio, a real `hub wait` (woke 167 ms after the question was sent), and a
    hard-killed server swept at once by the pid check, with its claim released.
-2. **Claude Code adapter** ✅ built 2026-12-21; the live check with two real
-   sessions is pending (the plan's V1). `hub install claude` adds the MCP
+2. **Claude Code adapter** ✅ built and verified with two real sessions
+   2026-12-21 (Claude Code 2.1.353): edit denied on a claimed file, an idle
+   agent woken 150 ms after the question (reply in 9 s), a turn end held once,
+   re-orientation after `/compact`, a wake after `/clear`, a clean uninstall. `hub install claude` adds the MCP
    server and hooks: the register nudge and re-orientation (SessionStart),
    the in-turn digest (PostToolUse, UserPromptSubmit), the turn-end hold
    (Stop), the edit gate (PreToolUse on Edit/Write), and the doorbell (an

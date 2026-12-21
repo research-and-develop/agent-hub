@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Claude Code adapter (design.md phase 2)
-status: in-progress
+status: complete
 created: 2026-12-17
 updated: 2026-12-21
 scope: [adapters, claude-code, hooks, delivery, cli, install]
@@ -10,9 +10,13 @@ related: [claude_code_adapter]
 
 # Plan: Claude Code adapter (design.md phase 2)
 
-> ## 🚧 IN PROGRESS
-> Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Phases 0–3 done, and D1 (docs, 2026-12-21); left: V1 (two real sessions, human). F0 step 2 and H4b (the doorbell, design rev 3 after attack passes 7 and 8) done 2026-12-21. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
+> ## ✅ COMPLETE (2026-12-21, branch `master`)
+> All phases done; V1 passed with two real sessions on Claude Code 2.1.353. Behaviour
+> changes: `hub install claude` / `hub uninstall claude` (MCP server + six hooks, scope-aware);
+> SessionStart register nudge and re-orientation; in-turn digest; turn-end hold once per
+> question set; edit gate on claimed files; the doorbell (async Stop hook) waking idle
+> sessions; migrations 002 and 003; tool names `hub_`-prefixed. Open: a doorbell
+> timeout above 1200 s (Risk register). Reference: `docs/claude_code_adapter.md`.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -176,7 +180,7 @@ related: [claude_code_adapter]
 | 1 | Hook runtime | A1 | `[x]` done |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[x]` done (H4b 2026-12-21) |
 | 3 | Install | I1 | `[x]` |
-| 4 | Live verification & docs | V1, D1 | `[/]` D1 done 2026-12-21; V1 left |
+| 4 | Live verification & docs | V1, D1 | `[x]` done 2026-12-21 |
 
 ---
 
@@ -863,7 +867,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Phase 4 — Live verification & docs
 
-### `[ ]` V1 — Two real sessions (human gate)
+### `[x]` V1 — Two real sessions (human gate)
 - **Depends on:** all above
 - **Files:** `docs/design.md` (results with date and version)
 - **Steps / pass criteria** (scratch repo, after install):
@@ -880,7 +884,37 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
      `DOORBELL_TIMEOUT_S`); PreToolUse `additionalContext` (H5's note) reaches the model.
   Steps 1, 3 and 5 also run automated with `claude -p`; 2, 4 and 7 need a human.
 - **Acceptance:** each step recorded pass/fail with version and date.
-- **Notes:**
+- **Notes:** Run 2026-12-21, Claude Code 2.1.353, Windows 11, scratch repo
+  `%TEMP%\agent-hub-v1`, sessions `v1-a` and `v1-b` (manual mode, then auto mode),
+  driven from a third session by cross-session messages; real `hub install claude`
+  (local scope). Steps 1, 3 and 5 ran by hand, not with `claude -p`.
+  - **Install:** pass. Sessions started before the install had no MCP server (hooks
+    hot-reload, the server doesn't): restart needed, as install prints. Without
+    `AGENT_HUB_NAME`, H1's nudge arrived attached to the first prompt (Claude Code puts
+    SessionStart context there), and both agents registered from it.
+  - **1 edit gate:** pass. B's Edit on A's `src/a.ts` denied before any permission
+    prompt, naming `v1-a`, claim, reason, expiry, both ways forward.
+  - **2 idle wake:** pass. Doorbell claimed the question 150 ms after send; A's wake
+    turn (prompt wrapped by Claude Code as a "SYSTEM NOTIFICATION - NOT USER INPUT"
+    task-notification) also carried H2's digest; reply 9 s after send.
+  - **3 turn-end hold:** pass. Question sent during A's `sleep 60`: no wake (A's
+    doorbell had left; delivery `turn-end`), digest after the sleep, Stop held once
+    with the id, A answered; `stop_held_turn` = that turn; the continuation's doorbell
+    took the slot (back to `idle-wake`).
+  - **4 `/compact`:** pass. Next prompt carried "you are `v1-a` …, holding src/a.ts,
+    src/b.ts#b. Inbox: nothing unread."
+  - **5 `hub agents`:** pass. Both `idle-wake` with last hook and claims.
+  - **6 uninstall:** pass. 6 hooks and the local MCP entry removed; Claude Code's own
+    `permissions.allow` entry kept; `.bak` left.
+  - **7:** `/clear` wake pass: the doorbell started before the clear (8 min earlier)
+    claimed 0.5 s after send, the cleared conversation replied in 6.7 s quoting the wake
+    text, `nudged_upto` advanced in that turn (H2's digest). Subagent pass: after an
+    Agent-tool subagent ran a Bash command, A still reached `idle-wake` (its turn
+    id changed once, consistent with the background subagent's completion starting a
+    follow-on turn). `prompt_id` shared per turn: pass, indirectly (every doorbell
+    above was current at its Stop, which needs the Stop's `prompt_id` to equal the one
+    H2 stamped). H5's PreToolUse note reached the model: pass (B quoted it after an
+    edit overlapping A's `src/b.ts#b`). Timeout above 1200: **not run**.
 
 ### `[x]` D1 — Documentation
 - **Depends on:** V1
@@ -1019,7 +1053,8 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 - **`asyncRewake` may not wake an idle session** — F0 step 2 (2026-12-21): it does, on 2.1.353.
 - **Doorbell lifetime ~19 min** (`timeout: 1200`, the largest verified) — an agent idle
-  longer drops to `turn-end`; V1 measures a longer timeout before it is raised.
+  longer drops to `turn-end`; a longer timeout was not measured in V1 (open), raise
+  `DOORBELL_TIMEOUT_S` only after it is.
 - **Doorbell on a Claude Code that ignores `async`** — would block turn ends; install checks
   the version, the doorbell checks the session's capability; V1 checks the missing-`async`
   case by hand once.
@@ -1043,7 +1078,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Definition of done
 
-- [ ] All tasks `[x]`; V1 recorded.
-- [ ] Bench recorded (A1); structural gates green.
+- [x] All tasks `[x]`; V1 recorded.
+- [x] Bench recorded (A1); structural gates green.
 - [x] `docs/claude_code_adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
-- [ ] `npm run ts-check` and `npm test` green.
+- [x] `npm run ts-check` and `npm test` green.

@@ -222,6 +222,11 @@ harnesses and for use by hand. It never takes the slot.
   `session_id` but the same Claude Code process, and a doorbell from before
   the clear can still wake it. `/compact` keeps `session_id` and doesn't fire
   Stop. `/exit` kills the doorbell. (All 2.1.353, 2026-12-21.)
+- **SessionStart context arrives with the first prompt,** not when the session
+  opens: an unregistered agent sees H1's nudge in its first turn (2.1.353).
+- **The wake prompt is wrapped** by Claude Code as a "SYSTEM NOTIFICATION -
+  NOT USER INPUT" task notification holding the Stop hook's text; agents
+  treat it as a notification, not as the user (2.1.353).
 - **Settings hot-reload:** a changed hook entry applies to the next event
   without a restart. The MCP server needs a restart.
 - **The edit gate is best-effort.** Edits made through Bash never pass through
