@@ -2,6 +2,10 @@
  * `hook.js claude <event>`: parse the payload, find the hub and this Claude
  * process's session, record that hooks run, then hand over to the event's
  * handler. Hooks read liveness, never write it: no sweep, no revive.
+ *
+ * `doorbell` carries a Stop payload but goes to its own async handler, never
+ * to H3's `stop` (which would spend the turn-end hold in a process whose
+ * output nobody reads); it keeps the hub context open until it is done.
  */
 import { noteHookRan } from '../../core/agents/delivery';
 import { findSessionByHarness, type HarnessSession } from '../../core/agents/harness';
@@ -11,6 +15,7 @@ import type { Pid } from '../../core/schemas';
 import type { HookAdapter } from '../hook';
 import { claudeCapability } from './capabilities';
 import { handleClaudeEvent, type ClaudeHookCall } from './events';
+import { doorbell } from './events/doorbell';
 import { claudeHarnessPid } from './harnessPid';
 import { CLAUDE_EVENTS, ClaudePayload, isClaudeEvent } from './payloads';
 
@@ -36,6 +41,7 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
   const payload = parsed.data;
   const harnessPid = claudeHarnessPid(deps.env, deps.ppid);
   const ctx = deps.openContext(payload.cwd);
+  let closeHere = true;
   try {
     const { noHub, session } = lookUp(ctx, harnessPid);
     if (session) {
@@ -45,8 +51,13 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
         deps.log.debug('could not record the hook run; next time', { error: e instanceof Error ? e.message : String(e) });
       }
     }
-    return handleClaudeEvent({ payload, ctx: noHub ? null : ctx, noHub, env: deps.env, session, harnessPid });
+    const call: ClaudeHookCall = { payload, ctx: noHub ? null : ctx, noHub, env: deps.env, session, harnessPid };
+    if (event === 'doorbell' && payload.hook_event_name === 'Stop') {
+      closeHere = false;
+      return doorbell({ ...call, payload }).finally(() => ctx.close());
+    }
+    return handleClaudeEvent(call);
   } finally {
-    ctx.close();
+    if (closeHere) ctx.close();
   }
 };

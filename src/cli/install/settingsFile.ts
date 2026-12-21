@@ -4,6 +4,8 @@
  * it (never a half-written file), the old content is kept as `<file>.bak`,
  * and if the file changed on disk since we read it (a running Claude Code
  * saving a permission, say) we stop instead of overwriting that change.
+ * "Changed" is a different mtime OR different content: a save within the
+ * clock's resolution can leave the mtime as it was.
  * Windows can refuse a rename while another process has the file open
  * (EPERM/EBUSY): retried a few times before giving up.
  */
@@ -41,8 +43,15 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+function snapshot(file: string): FileSnapshot {
+  const mtimeMs = mtimeOf(file);
+  if (mtimeMs === null) return { text: null, mtimeMs: null };
+  return { text: readFileSync(file, 'utf8'), mtimeMs };
+}
+
 function ensureUnchanged(file: string, seen: FileSnapshot): void {
-  if (mtimeOf(file) !== seen.mtimeMs) {
+  const now = snapshot(file);
+  if (now.mtimeMs !== seen.mtimeMs || now.text !== seen.text) {
     throw new HubError('CONFLICT', `${file} changed while installing (another program saved it). Nothing more was written to it; re-run the command.`, { file });
   }
 }
@@ -61,11 +70,7 @@ function renameWithRetry(from: string, to: string): void {
 }
 
 export const nodeSettingsFs: SettingsFs = {
-  read(file) {
-    const mtimeMs = mtimeOf(file);
-    if (mtimeMs === null) return { text: null, mtimeMs: null };
-    return { text: readFileSync(file, 'utf8'), mtimeMs };
-  },
+  read: snapshot,
   write(file, text, seen) {
     mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;

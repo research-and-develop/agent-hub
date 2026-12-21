@@ -1,19 +1,21 @@
 /**
  * Claude Code hook payloads (stdin JSON), one schema per event we handle.
  * Only the fields the hub uses are declared; zod drops the rest, so the many
- * extra fields Claude Code sends (prompt_id, model, effort, a Write's whole
+ * extra fields Claude Code sends (model, effort, a Write's whole
  * file content, ...) neither fail a parse nor cost memory. Recorded real
  * payloads: fixtures/<version>/.
  */
 import { z } from 'zod';
 
-import { AbsolutePath } from '../../core/schemas';
+import { AbsolutePath, PromptId } from '../../core/schemas';
 
 const Base = z.object({
   /** The session's working directory: where to look for the hub. Never process.cwd(). */
   cwd: AbsolutePath,
   /** Set when a subagent made the call. */
   agent_id: z.string().optional(),
+  /** The turn's id, shared by every hook of one turn (fixtures 2.1.352). An unreadable one is dropped, never a failed parse. */
+  prompt_id: PromptId.optional().catch(undefined),
 });
 
 export const SessionStartPayload = Base.extend({
@@ -50,13 +52,17 @@ export const ClaudePayload = z.discriminatedUnion('hook_event_name', [
 ]);
 export type ClaudePayload = z.output<typeof ClaudePayload>;
 
-/** The `<event>` argument of `hook.js claude <event>` → the `hook_event_name` it must carry. */
+/**
+ * The `<event>` argument of `hook.js claude <event>` → the `hook_event_name` it must carry.
+ * `doorbell` is the async Stop hook (H4b): a Stop payload, but its own handler, never `stop`.
+ */
 export const CLAUDE_EVENTS = {
   'session-start': 'SessionStart',
   'user-prompt-submit': 'UserPromptSubmit',
   'post-tool-use': 'PostToolUse',
   'pre-tool-use': 'PreToolUse',
   stop: 'Stop',
+  doorbell: 'Stop',
 } as const satisfies Record<string, ClaudePayload['hook_event_name']>;
 export type ClaudeEvent = keyof typeof CLAUDE_EVENTS;
 

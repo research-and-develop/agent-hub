@@ -102,15 +102,20 @@ the install finished. This is a property of the machine, not of Hermes, and
 Hermes ships guidance for it (their #63796). Hermes was already the lowest
 priority, because its wake path is server-mode only.
 
-**The doorbell (Claude Code idle-wake):** before going idle, the agent
-starts `hub wait --agent <name>` in the background. That process blocks,
-polling `PRAGMA data_version` about once a second (cheap, and changed only
-by *other* connections' commits; `fs.watch` on SQLite is unreliable on
-Windows). When a question arrives, the process prints it and exits, and the
-harness starts a new turn. A `Stop` hook makes sure the waiter is running.
-Rejected alternatives: `claude -p --resume` (two writers on one transcript)
-and a `Stop` hook that blocks while it waits (permanently busy, and hits hook
-timeouts).
+**The doorbell (Claude Code idle-wake):** a second `Stop` hook,
+`async` + `asyncRewake`, that `hub install claude` adds (Claude Code 2.1.353
+or later; `--no-doorbell` leaves it out). Claude Code runs it in the
+background at every turn end; it waits, polling `PRAGMA data_version` about
+once a second (cheap, and changed only by *other* connections' commits;
+`fs.watch` on SQLite is unreliable on Windows), and when a question the agent
+was never shown arrives it claims it and exits 2, which starts a new turn
+with its text (verified 2026-12-21). It stays only while its turn is the
+latest one (by the harness's turn id), so it never rings into a busy turn,
+and it leaves within the hook's timeout (~19 min). `hub wait [--agent]` is
+the same waiter as a command, for other harnesses and by hand. Rejected
+alternatives: `claude -p --resume` (two writers on one transcript) and a
+`Stop` hook that blocks while it waits (permanently busy, and hits hook
+timeouts); an async hook doesn't block the turn end.
 
 **Wake guardrails:** only questions wake an agent (notices wait until it's
 next active), wakes are limited per sender per hour, and permissions don't

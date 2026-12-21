@@ -43,6 +43,15 @@ export const HarnessVersion = oneLine(64).brand<'HarnessVersion'>();
 export type HarnessVersion = z.output<typeof HarnessVersion>;
 
 /**
+ * The harness's id for one turn (Claude Code's `prompt_id`): every hook
+ * payload of a turn carries the same one, a new turn a new one (fixtures
+ * 2.1.352). Opaque; stored in `agents.turn_id` and `stop_held_turn` so the
+ * doorbell can tell whether its turn is still the latest.
+ */
+export const PromptId = oneLine(128).brand<'PromptId'>();
+export type PromptId = z.output<typeof PromptId>;
+
+/**
  * How far the hub can push a message into an agent, weakest first. An adapter
  * declares the highest level its agent version supports; everything below it
  * is implied, and anything unverified falls back to `pull`.

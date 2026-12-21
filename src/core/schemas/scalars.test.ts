@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HubError } from '../errors';
-import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, minDelivery, supportsDelivery } from './agent';
+import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, PromptId, minDelivery, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
 import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
@@ -138,6 +138,22 @@ describe('HarnessKind / HarnessVersion', () => {
     ['1.0\u0007', 'control characters'],
   ])('rejects %j (%s)', (input, message) => {
     const r = HarnessVersion.safeParse(input);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message).join('; ')).toContain(message);
+  });
+});
+
+describe('PromptId', () => {
+  it('keeps an opaque id as given, trimmed', () => {
+    expect(PromptId.parse(' ac4eef2f-235f-4854-b049-fc69c44fc14d ')).toBe('ac4eef2f-235f-4854-b049-fc69c44fc14d');
+  });
+
+  it.each([
+    ['', 'must not be empty'],
+    ['a\nb', 'single line'],
+    ['x'.repeat(129), 'at most 128'],
+  ])('rejects %j (%s)', (input, message) => {
+    const r = PromptId.safeParse(input);
     expect(r.success).toBe(false);
     expect(r.error?.issues.map((i) => i.message).join('; ')).toContain(message);
   });

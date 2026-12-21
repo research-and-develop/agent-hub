@@ -1,7 +1,7 @@
 /**
  * One handler per event. Each owns a file in this directory (H1 sessionStart,
- * H2 inTurn, H3 stop, H5 editGate; H4b adds the doorbell); until its task
- * lands, an event produces no output.
+ * H2 inTurn, H3 stop, H5 editGate). The doorbell (H4b, `doorbell.ts`) is
+ * async and dispatched before this switch (`dispatch.ts`), never as `Stop`.
  */
 import type { HubContext } from '../../../core/context';
 import type { HarnessSession } from '../../../core/agents/harness';

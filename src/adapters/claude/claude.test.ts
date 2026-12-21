@@ -38,10 +38,11 @@ describe('claudeHarnessPid', () => {
 describe('claudeCapability', () => {
   it.each([
     ['2.1.352', 'turn-end'],
-    ['2.1.353', 'turn-end'],
-    ['2.2.0', 'turn-end'],
-    ['3.0.0', 'turn-end'],
     ['2.1.352-beta.1', 'turn-end'],
+    ['2.1.353', 'idle-wake'],
+    ['2.1.353-beta.1', 'idle-wake'],
+    ['2.2.0', 'idle-wake'],
+    ['3.0.0', 'idle-wake'],
     ['2.1.351', 'pull'],
     ['1.99.999', 'pull'],
     ['2.1', 'pull'],

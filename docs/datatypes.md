@@ -36,6 +36,7 @@ it gets one wrong.
 | `HarnessKind` | enum | | every `AgentKind` but `other`: a harness a session can be linked to (`agents.harness`) |
 | `InstallScope` | enum | | `local` (default; this checkout, not committed) · `project` (committed) · `user` (all projects); `hub install <agent> --scope` |
 | `HarnessVersion` | string | trimmed | the MCP client's `clientInfo.version`, one line, ≤ 64 chars; adapters compare it, unreadable = unverified |
+| `PromptId` | string | trimmed | the harness's id for one turn (Claude Code's `prompt_id`), one line, ≤ 128 chars; opaque; `agents.turn_id`, `stop_held_turn` |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
 | `SessionId` `MessageId` `ThreadId` `ClaimId` | UUID, any case | lowercase UUID | mutually incompatible brands; minted by `newXxxId()` |
 | `MessageSeq` | integer | | a message's rowid (`rowid AS seq`), ≥ 0; 0 = before every message (a NULL delivery cursor) |

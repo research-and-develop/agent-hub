@@ -23,6 +23,7 @@ import {
   sameSettings,
   settingsFile,
   settingsText,
+  plannedHooks,
   withOurHooks,
   withoutOurHooks,
   type SettingsEdit,
@@ -32,6 +33,7 @@ import { HubError, isHubError } from '../../core/errors';
 import { InstallScope } from '../../core/schemas';
 import type { CliIo } from '../io';
 import type { InstallDeps } from './deps';
+import { decideDoorbell } from './doorbellGate';
 import type { FileSnapshot } from './settingsFile';
 
 const ALL_SCOPES = InstallScope.options;
@@ -124,7 +126,12 @@ function hubFiles(deps: InstallDeps): { hookJs: string; mcpJs: string } {
   return { hookJs, mcpJs };
 }
 
-export function runInstall(ctx: HubContext, io: CliIo, deps: InstallDeps, opts: { scope: InstallScope; dryRun: boolean }): number {
+export function runInstall(
+  ctx: HubContext,
+  io: CliIo,
+  deps: InstallDeps,
+  opts: { scope: InstallScope; dryRun: boolean; doorbell: boolean },
+): number {
   const { scope } = opts;
   const { hookJs, mcpJs } = hubFiles(deps);
   const where = whereAmI(ctx);
@@ -133,23 +140,25 @@ export function runInstall(ctx: HubContext, io: CliIo, deps: InstallDeps, opts: 
   if (target === null) {
     throw new HubError('NOT_A_GIT_REPO', `--scope ${scope} installs into a repo, and ${ctx.cwd} isn't in one. Run it from the repo, or use --scope user.`);
   }
+  const cwd = where.projectDir ?? ctx.cwd;
+  const exe = deps.claude.locate();
+  const bell = decideDoorbell(deps, exe, cwd, opts.doorbell);
   const cmd = { node: deps.node, hookJs };
-  const targetEdit = planFile(deps, scope, target, (s) => withOurHooks(s, cmd));
+  const targetEdit = planFile(deps, scope, target, (s) => withOurHooks(s, cmd, plannedHooks({ doorbell: bell.doorbell })));
   const others = ALL_SCOPES.filter((s) => s !== scope).flatMap((s) => {
     const file = settingsFile(s, dirs);
     return file === null ? [] : [planFile(deps, s, file, withoutOurHooks)];
   });
-  const cwd = where.projectDir ?? ctx.cwd;
 
   io.out(`hub install claude --scope ${scope}${opts.dryRun ? ' (dry run: nothing is changed)' : ''}`);
   io.out(`  node:  ${deps.node}`);
   io.out(`  mcp:   ${shown(mcpAddArgs(scope, deps.node, mcpJs))}`);
-  io.out(`  hooks: ${summary(targetEdit)}`);
+  io.out(`  hooks: ${summary(targetEdit)}${bell.doorbell ? ' (with the doorbell)' : ' (no doorbell)'}`);
+  if (bell.note) io.out(bell.note);
   for (const f of others.filter((o) => o.action !== 'none')) io.out(`  move:  ${summary(f)} (was --scope ${f.scope})`);
   if (others.length > 0) io.out(`  also:  ${others.map((o) => shown(mcpRemoveArgs(o.scope))).join('; ')} (if there)`);
   if (opts.dryRun) return 0;
 
-  const exe = deps.claude.locate();
   if (exe === null) {
     io.err('hub install: the claude CLI is not on PATH, so nothing was changed. Install Claude Code, or add the MCP server yourself:');
     io.err(`  ${shown(mcpAddArgs(scope, deps.node, mcpJs))}`);

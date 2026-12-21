@@ -37,7 +37,8 @@ you have unread messages.
 agent runs it in the background, and it exits when a question for that agent
 arrives (exit codes: 0 woken, 3 timeout, 4 session ended). Inside Claude Code,
 `--agent` can be left out: it finds the session from `CLAUDE_PID`. Two waiters
-for one agent never both report the same question.
+for one agent never both report the same question. With `hub install claude`
+Claude Code needs no manual waiter: the installed doorbell hook does this.
 
 ## Quick start
 

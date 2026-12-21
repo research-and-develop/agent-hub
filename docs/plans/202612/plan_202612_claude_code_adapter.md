@@ -3,7 +3,7 @@ type: plan
 title: Claude Code adapter (design.md phase 2)
 status: in-progress
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-21
 scope: [adapters, claude-code, hooks, delivery, cli, install]
 related: []
 ---
@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
+> Phases 0–3 done; left: V1 (two real sessions, human) and D1 (docs). F0 step 2 and H4b (the doorbell, design rev 3 after attack passes 7 and 8) done 2026-12-21. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -172,9 +172,9 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
+| 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 done 2026-12-21) |
 | 1 | Hook runtime | A1 | `[x]` done |
-| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H3, H4a, H5 done; H4b left |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[x]` done (H4b 2026-12-21) |
 | 3 | Install | I1 | `[x]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -255,7 +255,10 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   hooks (absolute `node.exe` + args) run on Windows"; fixtures committed; F4's pid rule
   chosen from it. **F0 closes on step 1's rows;** step 2's rows are filled as H4b's
   first step (they gate nothing else).
-- **Notes:** step 1 done 2026-12-18 (Claude Code **2.1.352**, win32): two nested
+- **Notes:** step 2 done 2026-12-21 (Claude Code 2.1.353, interactive, win32): a throwaway
+  probe kit (async + `asyncRewake` Stop hook gated by one-shot wake tokens, log of every hook
+  call), driven partly by the user and partly over cross-session messages; rows below.
+  Step 1 done 2026-12-18 (Claude Code **2.1.352**, win32): two nested
   `claude -p` runs (startup, then `--resume`) in a throwaway repo, with the parent
   session's `CLAUDE*` vars unset. Scrubbed payloads and per-process identity facts
   (`processes.json`) are in `src/adapters/claude/fixtures/2.1.352/`.
@@ -276,7 +279,15 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   | a finished background Bash task | unknown | **starts a new turn** (UserPromptSubmit with a `<task-notification>` prompt, then Stop), even under `-p` | 2.1.352 | 2026-12-18 |
   | Stop payload | `stop_hook_active` | also `last_assistant_message`, `background_tasks[]`, `session_crons[]` | 2.1.352 | 2026-12-18 |
   | node through a shim | — | none installed (`node` is `C:\Program Files\nodejs\node.exe`); not tested | 2.1.352 | 2026-12-18 |
-  | step 2: idle `async`+`asyncRewake` Stop hook exiting 2 starts a turn; `timeout` > 600 s holds; second Stop; `session_id` on `/clear`, `/compact` | — | *pending: H4b's first step (human)* | — | — |
+  | step 2: idle `async`+`asyncRewake` Stop hook exiting 2 starts a turn | yes | **yes**, ~1 s after exit: a new turn whose prompt is `<task-notification><summary>Stop hook feedback</summary></task-notification><system-reminder>Stop hook blocking error from command "Stop": <stderr></system-reminder>`; it fires UserPromptSubmit (so H2 runs) | 2.1.353 | 2026-12-21 |
+  | step 2: Stop after a wake turn | — | `stop_hook_active: true` after every idle wake (3 of 3), so H3 skips its hold there; `false` after a queued mid-turn wake (1 of 1) | 2.1.353 | 2026-12-21 |
+  | step 2: second Stop while the first hook runs | — | starts another hook; earlier ones keep running (5 at once seen); each can wake the session | 2.1.353 | 2026-12-21 |
+  | step 2: exit 2 while the agent is busy | — | not injected mid-turn (nothing on the running tool's result); delivered as its own follow-on turn once the busy turn's work ends | 2.1.353 | 2026-12-21 |
+  | step 2: `timeout` > 600 s holds | unknown | **yes**: `timeout: 1200`, woke at 700 s; `timeout: 30` killed the hook at ~30 s, no wake; settings changes apply without restart. `86400` not tested (blocked in the probe session) | 2.1.353 | 2026-12-21 |
+  | step 2: `session_id` on `/clear` | changes? | **changes** (`source=clear`), same `CLAUDE_PID`; a hook started before `/clear` wakes the cleared conversation | 2.1.353 | 2026-12-21 |
+  | step 2: `session_id` on `/compact` | changes? | **unchanged**; SessionStart `source=compact`, same `CLAUDE_PID`; `/compact` itself fires no Stop | 2.1.353 | 2026-12-21 |
+  | step 2: a running Stop hook after `/exit` | — | **killed** with Claude Code (no heartbeat after exit, process gone, token unclaimed) | 2.1.353 | 2026-12-21 |
+  | step 2: cross-session message | — | fires UserPromptSubmit (prompt starts `<cross-session-message …>`) | 2.1.353 | 2026-12-21 |
 
   **F4's pid rule, chosen:** `CLAUDE_PID` if set, else `process.ppid`. That gives
   claude.exe in every process type probed: hooks (env), Bash tool (env), and the MCP
@@ -572,7 +583,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   so this one can't catch the race; the two-connection test does); sweep flag; ended
   session refused. CLI tests: CLAUDE_PID wake, other pid and recently-ended refused.
 
-### `[ ]` H4b — Doorbell mechanism (after F0 step 2; own attack pass first)
+### `[x]` H4b — Doorbell mechanism (after F0 step 2; own attack pass first)
 - **Depends on:** F0 step 2, H4a, A1, H3
 - **Files:** decided in its design note (expected: `src/adapters/claude/events/doorbell.ts`,
   `wake.ts`, `stop.ts`, `liveness.ts`/`heartbeat.ts` for sweep and revive)
@@ -601,7 +612,162 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   10. A burned wake loses only the wake: H2, H3 and `hub_inbox` still show the question.
 - **Acceptance:** one `sharedHub()` test per requirement; the design note and its
   attack pass recorded in Notes before code.
-- **Notes:**
+- **Notes:** **Design note, rev 3 (2026-12-21; attacked in Review notes passes 7 and 8):
+  path A.** F0 step 2 verified it (2.1.353): an idle exit 2 starts a turn in
+  ~1 s; `timeout: 1200` holds. Path B is not built (req 7 holds vacuously; `waiter_asked_at`
+  stays unused); `hub wait` stays the manual and other-harness waiter, unchanged (req 6).
+  - **Turn identity, not timing.** Every hook payload of one turn carries the same
+    `prompt_id`, and a new turn (user prompt, task notification) a new one (fixtures
+    2.1.352: eight payloads of one turn share it; the task-notification turn differs).
+    Migration 003 adds two nullable TEXT columns: `turn_id` (the `prompt_id` of the latest
+    turn a hook saw; H2 writes it when it differs: on UserPromptSubmit, and on a main-thread
+    PostToolUse (no `agent_id`: a subagent's `prompt_id` may differ), read-first, so at most
+    about one write per turn; this also covers the first turn, whose UserPromptSubmit ran
+    before `hub_register`) and `stop_held_turn` (H3's `commitHold` writes the held Stop's `prompt_id` in the
+    same transaction as its cursor advance). A doorbell is **current** while `turn_id` is
+    NULL or its Stop's `prompt_id` (no later turn has started) and not
+    (`stop_held_turn IS` its `prompt_id` and its payload's `stop_hook_active` is false), i.e.
+    H3 didn't hold this very Stop. H3 and the doorbell are sibling hooks started together:
+    if H3 commits first, the doorbell leaves at its next check; if the doorbell's claim
+    commits first, the claim also advances `stop_held_upto` (guarded), so H3's guarded
+    advance fails and it doesn't hold the same question (no hold-plus-wake double).
+    The held turn's own later Stop (same `prompt_id`, `stop_hook_active: true`) starts the
+    next doorbell. No `prompt_id` in the payload → no doorbell.
+  - **Entry.** A second `Stop` group in `PLANNED_HOOKS`: `hook.js claude doorbell`,
+    `async: true`, `asyncRewake: true`, `timeout: DOORBELL_TIMEOUT_S` (1200, the verified
+    value); `PlannedHook` grows optional `async`, `asyncRewake`, `timeout`. `CLAUDE_EVENTS`
+    maps `doorbell` → `Stop`, but dispatch goes by the CLI event name: `doorbell` is its own
+    case in `events/index.ts` and never runs `stop()` (its `commitHold` would eat H3's hold;
+    a test pins it). `--no-doorbell` leaves it out, and install leaves it out with a
+    warning when `claude --version` is below 2.1.353 or unreadable (an older Claude Code
+    might run it synchronously and block every turn end for 19 min).
+  - **Hook entry contract.** `HookAdapter` may return a Promise; `runHook` returns
+    `{ exitCode: 0 | 2, stderr: string | null }`, and `hook/index.ts` assigns it LAST (today
+    it resets `exitCode = 0` after `runHook`). Only the `doorbell` event with a Stop payload
+    and a committed claim gives 2; every error, unknown payload or other event gives 0 and no
+    output. `hook/index.ts` creates the doorbell's buffered logger and passes it to
+    `openContext` too (open warnings go through it); the buffer is dropped on exit 2, so
+    stderr is exactly the wake text, which `index.ts` writes from the returned value with
+    `fs.writeSync(2, …)`; on exit 0 the buffer is flushed. The
+    doorbell owns its context and closes it when done (not `dispatch.ts`'s `finally`).
+  - **Start.** Return at once when `agent_id` is set, there is no hub, no session
+    (`findSessionByHarness`, live or sleeping), or the session's capability
+    (`claudeCapability(harness_version)`) is below `idle-wake` (a new entry in
+    `VERIFIED`: since 2.1.353, F0 step 2). Never sweeps, no git (hook context, `NO_GIT`;
+    req 1). Waits `settleMs` (1.5 s, the injected sleep) before its first check, so H3
+    normally commits first.
+  - **Slot (req 2).** Newest current wins: one statement sets `waiter_pid`, `waiter_seen_at`
+    on the session row only if the doorbell is current (`WHERE session_id = :s AND (turn_id
+    IS NULL OR turn_id = :p) AND NOT (stop_held_turn IS :p AND :active = 0)`); zero rows →
+    leave, so a late-starting outdated doorbell can't take the slot from the current one and
+    strand the agent (test: two doorbells started in swapped order). Also while the row is
+    ended: `endSession` leaves waiter columns alone, `liveness.ts:23-26`. Every check (data_version change, or every 5 s; poll 1 s) reads
+    the row, unlocked: slot not mine, not current, or `CLAUDE_PID` dead → leave (exit 0, no
+    output); the row's MCP pid dead → re-resolve `findSessionByHarness(CLAUDE_PID)` (read
+    only): another live row (an MCP restart or `/mcp` reconnect) → conditional take there and
+    go on, none → leave; a replaced or outdated doorbell is gone within ~1 s.
+    `waiter_seen_at` refreshed every 30 s (`WAITER_FRESH_MS` is 2 min). Leaving clears the
+    slot only `WHERE waiter_pid = :me`.
+  - **Busy (req 4).** A new turn changes `turn_id`, so the doorbell leaves within ~1 s; the
+    claim transaction re-checks it, so a question that arrives after a turn started reaches
+    the agent through H2, never through a wake. H2 needs no slot logic, but `inTurn` changes:
+    the `turn_id` stamp comes first, before the hub-tool early return (`hub_register` is the
+    first turn's PostToolUse) and whether or not there is a digest; its read is folded into
+    the cursor SELECT, so a PostToolUse costs no extra query. Bounded windows, accepted: a
+    question arriving in the ~100 ms between a turn's start and its UserPromptSubmit stamp
+    may still wake (one follow-on turn; F0: never injected mid-turn); a stamp lost to
+    `SQLITE_BUSY` is repaired by the next main-thread PostToolUse; a turn with no
+    UserPromptSubmit and no tool call keeps the doorbell. That a subagent's `prompt_id`
+    differs is unverified (no fixture); V1 records one.
+  - **What wakes (req 5), claimed atomically.** Read first, unlocked, as H2's plan/commit:
+    `after = max(nudged_upto, stop_held_upto)`, candidates = `pendingWakes(…, after)` (new
+    optional `after`, default 0, so `hub wait --agent` is unchanged, req 6) kept only where
+    `hookMessages` says `waitingOnYou` (looksLive sender, claim not released, unexpired: the
+    same rule as H2/H3). Only with candidates, one IMMEDIATE transaction with tx-less helpers
+    (`claimWakes` gets a tx-less core; no nesting, no pid probes inside): re-read the row
+    (slot mine, current, not ended; else roll back and leave), re-read both cursors (moved →
+    roll back, re-plan at the next check), mark `notified_at` with the SQL predicate
+    re-checked, advance `stop_held_upto` to the last claimed seq (guarded), clear the slot.
+    Zero rows marked → roll back, keep waiting. So an idle doorbell takes the write lock
+    only when it is about to wake. Then
+    `refreshDelivery` (outside, errors swallowed), write the text, exit 2.
+  - **Burned wake (req 10).** Cursors are not advanced: a wake lost between the claim and the
+    exit (kill, `/exit`) loses the wake and H3's hold for those questions (the claim
+    advanced `stop_held_upto`); H2 and `hub_inbox` still show them. Not retried (accepted;
+    a narrowing of req 10's "H3 still shows"; risk register).
+  - **Text, short.** Claude shows it as "Stop hook blocking error", and after `/clear` there
+    is no context, so it stands alone without repeating the questions (H2's digest lists them
+    in the same turn): agent-hub woke you, not the user and not an error; your hub name; N
+    question(s) from `a`, `b`; "answer each with `hub_reply` (`hub_inbox` lists them), or
+    reply that you can't". The wake turn's Stop carries `stop_hook_active: true`, so H3
+    won't hold there; the text asks for the answers.
+  - **Lifetime.** At most `DOORBELL_TIMEOUT_S − 60 s`, then leave: an agent idle longer than
+    ~19 min drops to `turn-end` until its next turn end. A longer timeout is unverified; V1
+    measures one before it is raised (risk register).
+  - **Laptop sleep (req 3).** No timer: the doorbell ignores `ended_at` while the row's MCP
+    pid and `CLAUDE_PID` live, never claims while the row is ended, and resumes claiming
+    once the heartbeat revive clears it (`heartbeat.ts:15-26`, same `session_id`). An MCP
+    restart (new row) leaves it: the old MCP pid is dead; the next Stop starts one for the
+    new row.
+  - **Busy DB (req 8).** Every check runs in try/catch: `SQLITE_BUSY` is logged (buffered)
+    and retried at the next check; a slot refresh likewise.
+  - **Delivery (req 9).** `refreshDelivery` after taking and after leaving the slot.
+    Accepted: a doorbell killed without leaving keeps `idle-wake` stored until the next
+    hook's refresh (at most `HOOK_SEEN_THROTTLE_MS`) or `WAITER_FRESH_MS` lapses.
+  - **Testability.** The doorbell takes `{ pid, now, sleep, settleMs, refreshMs, lifetimeMs,
+    claudePid }`; `pollUntil` gains optional `now`/`sleep`. Tests give each doorbell its own
+    pid (`sharedHub()` connections), a fake clock, and a second connection holding
+    `BEGIN IMMEDIATE` for busy.
+  - **Upgrade cost.** Hooks open without migrating, so after a rebuild every hook, H5's edit
+    gate included, fails open until the DB is at 003. Any `hub` command migrates
+    (`context.ts:113`, `openHubDb`), and running old MCP servers keep working on the additive
+    columns. D1 says: after upgrading, run `hub install claude` again (adds the doorbell) and
+    `hub status` (migrates); install runs no migration itself.
+  - **Files:** `db/migrations/003_turn.ts` (+ index, frozen-v2 replay test, names test);
+    `core/agents/waiter.ts` (take, refresh, leave, read); `core/messages/wake.ts` (`after`,
+    tx-less claim core, header); `db/poll.ts` (`now`/`sleep`); `adapters/hook.ts`,
+    `hook/run.ts`, `hook/index.ts`, `run.test.ts`; `adapters/claude/events/doorbell.ts`,
+    `events/index.ts`, `dispatch.ts`, `payloads.ts` (`doorbell` event, `prompt_id`);
+    `events/stop.ts` (`stop_held_turn`), `events/inTurn.ts` (`turn_id`); `capabilities.ts`;
+    `install.ts` (+ test), `cli/install/*`, `cli/commands/install.ts` (`--no-doorbell`,
+    version check); docs: AGENTS.md and development.md ("always exits 0", hooks never
+    write), design.md doorbell section, README.md, `src/adapters/README.md`.
+
+  **Done 2026-12-21** as rev 3. Code: `core/agents/{turn,waiter}.ts`,
+  `core/messages/doorbellWake.ts` (plan unlocked, commit re-validating), `wake.ts`
+  (`after`, `seq`, tx-less `markWakes`), `db/poll.ts` (`PollClock`), migration 003
+  (`turn_id`, `stop_held_turn`, named CHECKs), `PromptId` datatype, `events/doorbell.ts`
+  (loop, text, `DOORBELL_TIMEOUT_S` 1200), dispatch routing, H2 stamp before its early
+  returns, H3 `stop_held_turn`, `idle-wake` since 2.1.353, `HookAdapter` may return a
+  Promise, `runHook` returns `HookExit`, `hook/index.ts` holds log lines (`heldStderr`) and
+  writes the wake with `writeSync`, install `DOORBELL_HOOK` / `plannedHooks`,
+  `cli/install/doorbellGate.ts` (`claude --version`), `--no-doorbell`.
+  Tests: one per requirement in `events/doorbell.test.ts` (stepped fake clock, each
+  process its own connection: `doorbellKit.ts`); gates, leaving, the claim's
+  re-validation, H2/H3 shared state and dispatch in `doorbellEdges.test.ts`; currency rule
+  pure = SQL in `core/agents/waiter.test.ts`; frozen v2 statements on v3 in
+  `migration003.test.ts`; async-hook exits in `run.test.ts`; install with and without the
+  doorbell, old or unreadable version. Req 6: `wake.test.ts` untouched and green, plus
+  `after` defaulting to 0; req 7 vacuous (no path B). 15 mutations, all caught (slot take
+  without currency, claim ignoring fresh cursors or an ended row, claim not advancing
+  `stop_held_upto`, dispatch to `stop`, stamp after the hub-tool return, H3 hold ignored,
+  no Claude liveness check, `after` ignored, no capability gate, H3 not recording, no
+  refresh, no MCP-restart move, no exit 2); the doorbell's own ended-row early return is
+  a shortcut the claim duplicates, so it survives alone (documented).
+  Real processes (scratch script, two `dist/mcp.js` over stdio JSON-RPC, real
+  `dist/hook.js`): a replaced doorbell exited 0 with empty stderr; the current one exited
+  2 about 2 s after `hub_send`, stdout empty, stderr exactly the wake text; one for an
+  outdated turn exited 0 after its settle. Bench: hook with a hub DB 67 ms median
+  (unchanged); the turn read adds no extra query to PostToolUse.
+  **Deviations:** (1) the claim doesn't compare the cursors with the plan's; it recomputes
+  `after` from the row it reads in the transaction and re-runs `pendingWakes` with it,
+  which drops a digested or held question the same way (the explicit comparison was
+  redundant: mutation runs showed each alone covered the other), and advances
+  `stop_held_upto` from that same read. (2) A dry run now locates `claude` and runs
+  `claude --version` (read-only), so the plan it prints says whether the doorbell is in.
+  (3) Found while running the install tests: I1's conflict check compared only mtimes, and
+  a save within the clock's resolution passed it (the `settingsFile` test failed 2 runs in
+  5); it now compares content too (8 of 8 green).
 
 ### `[x]` H5 — Edit gate (PreToolUse on Edit|Write|MultiEdit|NotebookEdit)
 - **Depends on:** A1
@@ -707,7 +873,12 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   4. `/compact` in A: next context shows A's name and claims.
   5. `hub agents` shows both sessions' delivery level and hooks seen.
   6. Uninstall: only our entries are gone.
-  Steps 1, 3 and 5 also run automated with `claude -p`; 2 and 4 need a human.
+  7. Doorbell checks left open by H4b: A woken after `/clear` gets H2's digest in the
+     same turn; a subagent's PostToolUse `prompt_id` (same as the turn's or not); every
+     hook of one turn shares `prompt_id` on the installed version; a doorbell with
+     `timeout` above 1200 (e.g. 3600) still wakes near its end (if so, raise
+     `DOORBELL_TIMEOUT_S`); PreToolUse `additionalContext` (H5's note) reaches the model.
+  Steps 1, 3 and 5 also run automated with `claude -p`; 2, 4 and 7 need a human.
 - **Acceptance:** each step recorded pass/fail with version and date.
 - **Notes:**
 
@@ -795,10 +966,60 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   I1 can start (F0 step 1 first). Passes went from 6 blockers (pass 1) to 0 blockers
   and 2 local majors (pass 6); pass 6's fixes are one-rule changes and were not
   re-attacked. H4b waits for F0 step 2, then its own design note and attack pass.
+- **Pass 7 (2026-12-21): H4b design note rev 1**, three fresh reviewers (concurrency and
+  failures; missed surfaces, unverified claims, compatibility; platform and cost,
+  testability, order and scope), given the plan and the code only. Blockers folded into
+  rev 2: (1) a time window can't tell whether H3 held this Stop, and a quick next turn could
+  start before the doorbell armed and leave it live through a busy turn (two reviewers
+  independently) → turn identity by `prompt_id` (`turn_id`, `stop_held_turn`), proven
+  shared per turn by the 2.1.352 fixtures; (2) the claim didn't re-validate in its
+  transaction → re-read slot, currency, cursors and `waitingOnYou` inside it; (3) log lines
+  would mix into the wake text on stderr → buffered logger, `writeSync`; (4) H2's clear was
+  unreachable for hub tools and subagents → H2 needs no slot logic now; (5) an older Claude
+  Code might run the hook synchronously → install version check plus a runtime capability
+  gate. Should-fixes taken: nested `claimWakes` → tx-less core; the sync `HookAdapter` and
+  `index.ts`'s exit-code reset; sender liveness by `hookMessages`, not `ended_at`; short wake
+  text (no duplicate of H2's digest); try/catch per check (req 8); injectable clock, sleep
+  and pid; generic `PlannedHook`; every copy of "always exits 0" and the old doorbell prose
+  listed; the laptop-sleep timer dropped (waiter columns survive `endSession`, the revive
+  keeps the `session_id`). Not taken: a detached successor past the timeout (its exit can't
+  wake Claude Code); re-resolving the session on every check (an MCP restart while idle is
+  rare; the next Stop recovers); retrying a burned wake. Rev 1 also had a self-contradiction
+  (H3 stamps after the doorbell starts, not before). One gap found re-reading rev 2: the
+  first turn's UserPromptSubmit runs before `hub_register`, so `turn_id` is also stamped on a
+  main-thread PostToolUse and NULL counts as current.
+- **Pass 8 (2026-12-21): H4b rev 2**, one fresh reviewer, every angle. Confirmed sound:
+  `prompt_id` per turn (fixtures), waiter columns surviving `endSession`, the revive keeping
+  the `session_id`, exactly-once by `notified_at`, old binaries decoding the new columns,
+  `/clear` keeping `CLAUDE_PID`, guards and size budgets. Folded into rev 3: (1) blocker:
+  `doorbell` mapped to `Stop` would run H3's `stop()` and eat its hold → dispatch by CLI
+  event name, test; (2) blocker: an unconditional slot take let a late outdated doorbell
+  strand the agent → the take requires currency, zero rows → leave, swapped-order test;
+  (3) a claim committing before H3 gave a hold plus a wake → the claim advances
+  `stop_held_upto` (narrows req 10 for burned wakes); (4) the start-of-turn window stated
+  as bounded; the stamp precedes `inTurn`'s early returns; (5) every check took the write
+  lock → unlocked read-first, transaction only with candidates; (6) the buffered logger is
+  created in `hook/index.ts` and passed to `openContext`; (7) the upgrade leaves H5 off until
+  migrated → D1 says run `hub status`; (8) an MCP restart re-resolves the session instead of
+  leaving; (9) settle uses the injected sleep. Not taken: running a `timeout: 86400` test
+  before coding (needs an interactive session; the lifetime is one constant, V1 measures it).
+- **Verdict (2026-12-21): H4b ready for coding.** Pass 7 found 5 blockers, pass 8 found 2,
+  both one-rule fixes (a dispatch case, a guarded `WHERE`), not re-attacked, as with pass 6.
 
 ## Risk register
 
-- **`asyncRewake` may not wake an idle session** — F0 step 2 before H4b; path B is proven.
+- **`asyncRewake` may not wake an idle session** — F0 step 2 (2026-12-21): it does, on 2.1.353.
+- **Doorbell lifetime ~19 min** (`timeout: 1200`, the largest verified) — an agent idle
+  longer drops to `turn-end`; V1 measures a longer timeout before it is raised.
+- **Doorbell on a Claude Code that ignores `async`** — would block turn ends; install checks
+  the version, the doorbell checks the session's capability; V1 checks the missing-`async`
+  case by hand once.
+- **`prompt_id` semantics are observed, not documented** — shared by every hook of a turn,
+  new per turn (fixtures 2.1.352); V1 re-checks on the installed version; no `prompt_id`
+  means no doorbell.
+- **Burned or stale doorbell state** — a wake lost after its claim is not retried (H2, H3,
+  `hub_inbox` still show the question); a doorbell killed without leaving keeps `idle-wake`
+  stored until the next refresh (≤ 5 min).
 - **Undocumented `CLAUDE_PID`; ppid through shims** — F0 tests both; F4 stops if neither holds.
 - **Claude Code pid reuse** — a new Claude process reusing a dead one's pid could match
   a stale row; narrowed by the live/recently-ended rule (MCP pid alive, < 3 min).

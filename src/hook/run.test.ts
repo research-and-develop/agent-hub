@@ -1,7 +1,8 @@
 /**
  * dist/hook.js end to end, minus the process: every path writes nothing or
- * exactly one JSON object, never throws (the entry always exits 0), never
- * spawns a process, and each recorded payload gives its expected output.
+ * exactly one JSON object, never throws, exits 0 (only an async hook's
+ * resolved wake exits 2), never spawns a process, and each recorded payload
+ * gives its expected output.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -125,7 +126,7 @@ describe('every path fails open', () => {
     ['5 MB payload', ['claude', 'session-start'], big],
   ] as const)('%s', async (_name, argv, input) => {
     const h = harness(input);
-    await expect(h.run([...argv])).resolves.toBeUndefined();
+    await expect(h.run([...argv])).resolves.toEqual({ exitCode: 0, wake: null });
     expectContract(h.writes);
   });
 
@@ -153,8 +154,23 @@ describe('every path fails open', () => {
         },
       },
     });
-    await expect(h.run(['fake', 'x'])).resolves.toBeUndefined();
+    await expect(h.run(['fake', 'x'])).resolves.toEqual({ exitCode: 0, wake: null });
     expect(h.writes).toEqual([]);
     expect(h.logs.join('\n')).toMatch(/fail open/);
+  });
+});
+
+describe('an async hook (the doorbell)', () => {
+  const startup = readFileSync(path.join(FIXTURES, 'session-start.startup.json'), 'utf8');
+  it.each([
+    ['resolves to a wake → exit 2 with exactly its text', () => Promise.resolve({ wake: 'wake up' }), { exitCode: 2, wake: 'wake up' }],
+    ['resolves to nothing → exit 0', () => Promise.resolve(null), { exitCode: 0, wake: null }],
+    ['resolves to an empty wake → exit 0', () => Promise.resolve({ wake: '' }), { exitCode: 0, wake: null }],
+    ['rejects → exit 0 (fail open)', () => Promise.reject(new Error('boom')), { exitCode: 0, wake: null }],
+    ['a sync answer shaped like a wake is JSON output, exit 0', () => ({ wake: 'not async' }), { exitCode: 0, wake: null }],
+  ] as const)('%s', async (_name, fake, exit) => {
+    const h = harness(startup, { adapters: { fake } });
+    await expect(h.run(['fake', 'x'])).resolves.toEqual(exit);
+    if (exit.exitCode === 2) expect(h.writes).toEqual([]);
   });
 });

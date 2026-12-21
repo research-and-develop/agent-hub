@@ -6,6 +6,7 @@ import { isHubError } from '../../core/errors';
 import {
   PLANNED_HOOKS,
   isMcpNotFound,
+  plannedHooks,
   isOurHook,
   mcpAddArgs,
   mcpRemoveArgs,
@@ -18,6 +19,7 @@ import {
 
 const CMD = { node: 'C:\\Program Files\\nodejs\\node.exe', hookJs: 'D:\\tools\\agent-hub\\dist\\hook.js' };
 const ours = (cli: string) => ({ type: 'command', command: CMD.node, args: [CMD.hookJs, 'claude', cli], timeout: 10 });
+const doorbell = { type: 'command', command: CMD.node, args: [CMD.hookJs, 'claude', 'doorbell'], async: true, asyncRewake: true, timeout: 1200 };
 const lint = { type: 'command', command: 'npx eslint --fix' };
 
 /** A settings file someone already uses: permissions, a model, and their own hooks. */
@@ -33,22 +35,33 @@ const foreign = () => ({
 describe('withOurHooks', () => {
   it('into an empty file: one exec-form group per planned hook, matchers where they belong', () => {
     const { settings, added, removed } = withOurHooks({}, CMD);
-    expect({ added, removed }).toEqual({ added: 5, removed: 0 });
+    expect({ added, removed }).toEqual({ added: 6, removed: 0 });
     expect(settings).toEqual({
       hooks: {
         SessionStart: [{ hooks: [ours('session-start')] }],
         UserPromptSubmit: [{ hooks: [ours('user-prompt-submit')] }],
         PreToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [ours('pre-tool-use')] }],
         PostToolUse: [{ matcher: '*', hooks: [ours('post-tool-use')] }],
-        Stop: [{ hooks: [ours('stop')] }],
+        Stop: [{ hooks: [ours('stop')] }, { hooks: [doorbell] }],
       },
     });
+  });
+
+  it('without the doorbell: the same, minus its Stop group; toggling it back is one re-install', () => {
+    const off = withOurHooks({}, CMD, plannedHooks({ doorbell: false }));
+    expect(off.added).toBe(5);
+    expect(off.settings.hooks).toMatchObject({ Stop: [{ hooks: [ours('stop')] }] });
+    expect(JSON.stringify(off.settings)).not.toContain('doorbell');
+    const on = withOurHooks(off.settings, CMD, plannedHooks({ doorbell: true }));
+    expect({ added: on.added, removed: on.removed }).toEqual({ added: 6, removed: 5 });
+    expect(sameSettings(on.settings, withOurHooks({}, CMD).settings)).toBe(true);
+    expect(withOurHooks(on.settings, CMD, plannedHooks({ doorbell: false })).removed).toBe(6);
   });
 
   it('re-install: no duplicates, and the result is stable (nothing to write the second time)', () => {
     const once = withOurHooks(foreign(), CMD).settings;
     const twice = withOurHooks(once, CMD);
-    expect(twice.removed).toBe(5);
+    expect(twice.removed).toBe(6);
     expect(sameSettings(once, twice.settings)).toBe(true);
   });
 
@@ -56,7 +69,7 @@ describe('withOurHooks', () => {
     const old = withOurHooks({}, { node: 'C:\\old\\node.exe', hookJs: 'C:\\old\\dist\\hook.js' }).settings;
     const { settings } = withOurHooks(old, CMD);
     expect(JSON.stringify(settings)).not.toContain('old');
-    expect(settings.hooks).toMatchObject({ Stop: [{ hooks: [ours('stop')] }] });
+    expect(settings.hooks).toMatchObject({ Stop: [{ hooks: [ours('stop')] }, { hooks: [doorbell] }] });
   });
 
   it('foreign keys, hooks and groups are untouched; ours are appended after theirs', () => {
@@ -80,7 +93,7 @@ describe('withoutOurHooks', () => {
   it('uninstall leaves exactly the file as it was before install', () => {
     const installed = withOurHooks(foreign(), CMD).settings;
     const { settings, removed } = withoutOurHooks(installed);
-    expect(removed).toBe(5);
+    expect(removed).toBe(6);
     expect(settings).toEqual(foreign());
   });
 
@@ -171,6 +184,6 @@ describe('scopes and the claude CLI', () => {
   });
 
   it('the planned hooks cover every event the adapter handles', () => {
-    expect(PLANNED_HOOKS.map((h) => h.cli).sort()).toEqual(['post-tool-use', 'pre-tool-use', 'session-start', 'stop', 'user-prompt-submit']);
+    expect(PLANNED_HOOKS.map((h) => h.cli).sort()).toEqual(['doorbell', 'post-tool-use', 'pre-tool-use', 'session-start', 'stop', 'user-prompt-submit']);
   });
 });

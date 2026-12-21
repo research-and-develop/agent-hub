@@ -10,7 +10,9 @@
  *
  * Exec form (F0, 2.1.352): `{type:"command", command:<abs node.exe>,
  * args:[<abs hook.js>, "claude", <event>], timeout}` runs node as a direct
- * child of Claude Code, so the hook's ppid is the Claude process.
+ * child of Claude Code, so the hook's ppid is the Claude process. The
+ * doorbell (H4b) is a second Stop group, `async` + `asyncRewake` with its
+ * own timeout (F0 step 2, 2.1.353); `--no-doorbell` leaves it out.
  */
 import path from 'node:path';
 
@@ -18,6 +20,7 @@ import { z } from 'zod';
 
 import { HubError } from '../../core/errors';
 import type { InstallScope } from '../../core/schemas';
+import { DOORBELL_TIMEOUT_S } from './events/doorbell';
 import { GATED_TOOLS } from './events/editGate';
 import { MCP_SERVER_NAME } from './mcpServer';
 import type { ClaudeEvent, ClaudePayload } from './payloads';
@@ -30,16 +33,29 @@ export interface PlannedHook {
   event: ClaudePayload['hook_event_name'];
   cli: ClaudeEvent;
   matcher?: string;
+  /** Runs in the background; `asyncRewake`: its exit 2 wakes the session. */
+  async?: true;
+  asyncRewake?: true;
+  /** Seconds; `HOOK_TIMEOUT_S` when absent. */
+  timeout?: number;
 }
 
-/** The hooks an install adds, one group each. The doorbell (H4b) is not here yet. */
+/** The doorbell's entry: Claude Code still enforces `timeout` on an asyncRewake hook. */
+export const DOORBELL_HOOK: PlannedHook = { event: 'Stop', cli: 'doorbell', async: true, asyncRewake: true, timeout: DOORBELL_TIMEOUT_S };
+
+/** The hooks an install adds, one group each. */
 export const PLANNED_HOOKS: readonly PlannedHook[] = [
   { event: 'SessionStart', cli: 'session-start' },
   { event: 'UserPromptSubmit', cli: 'user-prompt-submit' },
   { event: 'PreToolUse', cli: 'pre-tool-use', matcher: [...GATED_TOOLS].join('|') },
   { event: 'PostToolUse', cli: 'post-tool-use', matcher: '*' },
   { event: 'Stop', cli: 'stop' },
+  DOORBELL_HOOK,
 ];
+
+/** The planned hooks, with or without the doorbell. */
+export const plannedHooks = (opts: { doorbell: boolean }): readonly PlannedHook[] =>
+  opts.doorbell ? PLANNED_HOOKS : PLANNED_HOOKS.filter((h) => h !== DOORBELL_HOOK);
 
 export interface HookCommand {
   /** Absolute node executable (`process.execPath` at install). */
@@ -114,22 +130,29 @@ export function withoutOurHooks(settings: JsonObject): SettingsEdit {
   return { settings: out, added: 0, removed };
 }
 
-export function hookEntry(cmd: HookCommand, cli: ClaudeEvent): JsonObject {
-  return { type: 'command', command: cmd.node, args: [cmd.hookJs, 'claude', cli], timeout: HOOK_TIMEOUT_S };
+export function hookEntry(cmd: HookCommand, h: PlannedHook): JsonObject {
+  return {
+    type: 'command',
+    command: cmd.node,
+    args: [cmd.hookJs, 'claude', h.cli],
+    ...(h.async ? { async: true } : {}),
+    ...(h.asyncRewake ? { asyncRewake: true } : {}),
+    timeout: h.timeout ?? HOOK_TIMEOUT_S,
+  };
 }
 
 /** Ours removed wherever they were, then one fresh group per planned hook appended. */
-export function withOurHooks(settings: JsonObject, cmd: HookCommand): SettingsEdit {
+export function withOurHooks(settings: JsonObject, cmd: HookCommand, planned: readonly PlannedHook[] = PLANNED_HOOKS): SettingsEdit {
   const { settings: out, removed } = withoutOurHooks(settings);
   const hooks: JsonObject = isObject(out.hooks) ? out.hooks : {};
-  for (const h of PLANNED_HOOKS) {
+  for (const h of planned) {
     const existing = hooks[h.event];
     const list: unknown[] = Array.isArray(existing) ? existing : [];
-    list.push({ ...(h.matcher ? { matcher: h.matcher } : {}), hooks: [hookEntry(cmd, h.cli)] });
+    list.push({ ...(h.matcher ? { matcher: h.matcher } : {}), hooks: [hookEntry(cmd, h)] });
     hooks[h.event] = list;
   }
   out.hooks = hooks;
-  return { settings: out, added: PLANNED_HOOKS.length, removed };
+  return { settings: out, added: planned.length, removed };
 }
 
 export const sameSettings = (a: JsonObject, b: JsonObject): boolean => JSON.stringify(a) === JSON.stringify(b);

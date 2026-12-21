@@ -10,6 +10,7 @@ import { makeInstall, makeUninstall } from '../commands/install';
 import { bufferIo } from '../io';
 import type { RunResult } from './claudeCli';
 import type { InstallDeps } from './deps';
+import { claudeVersionOf } from './doorbellGate';
 import type { SettingsFs } from './settingsFile';
 
 const REPO = path.join('D:', 'repo');
@@ -20,7 +21,9 @@ const USER = path.join(CONFIG, 'settings.json');
 const NODE = 'C:\\Program Files\\nodejs\\node.exe';
 const DIST = path.join('D:', 'tools', 'agent-hub', 'dist');
 
-function fakeDeps(opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; ignored?: boolean } = {}) {
+function fakeDeps(
+  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; ignored?: boolean; version?: RunResult } = {},
+) {
   const files = new Map<string, { text: string; mtimeMs: number }>();
   let tick = 1;
   const calls: string[][] = [];
@@ -38,6 +41,7 @@ function fakeDeps(opts: { claude?: boolean; respond?: (args: string[]) => RunRes
     claude: {
       locate: () => (opts.claude === false ? null : 'C:\\bin\\claude.exe'),
       run: (_exe, args) => {
+        if (args[0] === '--version') return opts.version ?? { status: 0, output: '2.1.353 (Claude Code)' };
         calls.push(args);
         return opts.respond?.(args) ?? (args[1] === 'remove' ? { status: 1, output: `No MCP server named "agent-hub" in ${args[3]} scope` } : { status: 0, output: 'Added' });
       },
@@ -90,7 +94,7 @@ describe('hub install claude', () => {
     const r = await install(f);
     expect(r.code).toBe(0);
     expect(f.calls).toEqual([mcp('remove', 'local'), mcp('add', 'local'), mcp('remove', 'project'), mcp('remove', 'user')]);
-    expect(hookCount(f.json(LOCAL))).toBe(5);
+    expect(hookCount(f.json(LOCAL))).toBe(6);
     expect(f.files.has(PROJECT) || f.files.has(USER)).toBe(false);
     expect(r.out).toContain('Installed.');
   });
@@ -101,7 +105,7 @@ describe('hub install claude', () => {
     const before = f.files.get(LOCAL);
     await install(f);
     expect(f.files.get(LOCAL)).toBe(before);
-    expect(hookCount(f.json(LOCAL))).toBe(5);
+    expect(hookCount(f.json(LOCAL))).toBe(6);
   });
 
   it('scope move: ours leave the old scope (a file left empty is deleted), theirs stay', async () => {
@@ -110,9 +114,36 @@ describe('hub install claude', () => {
     f.seed(USER, { model: 'opus' });
     await install(f, '--scope', 'user');
     expect(f.files.has(PROJECT)).toBe(false);
-    expect(hookCount(f.json(USER))).toBe(5);
+    expect(hookCount(f.json(USER))).toBe(6);
     expect(f.json(USER).model).toBe('opus');
     expect(f.calls.slice(-4)).toEqual([mcp('remove', 'user'), mcp('add', 'user'), mcp('remove', 'local'), mcp('remove', 'project')]);
+  });
+
+  it.each([
+    ['--no-doorbell', { argv: ['--no-doorbell'] }, null],
+    ['Claude Code older than 2.1.353', { version: { status: 0, output: '2.1.352 (Claude Code)' } }, /Claude Code 2\.1\.352 is older than 2\.1\.353/],
+    ['an unreadable version', { version: { status: 1, output: 'boom' } }, /couldn't read the Claude Code version \(boom\)/],
+  ] as const)('the doorbell is left out: %s', async (_name, over, note) => {
+    const f = fakeDeps('version' in over ? { version: over.version } : {});
+    const r = await install(f, ...('argv' in over ? over.argv : []));
+    expect(r.code).toBe(0);
+    expect(hookCount(f.json(LOCAL))).toBe(5);
+    expect(JSON.stringify(f.json(LOCAL))).not.toContain('doorbell');
+    expect(r.out).toContain('add 5 hook(s) (no doorbell)');
+    if (note) expect(r.out).toMatch(note);
+    else expect(r.out).not.toContain('note: the doorbell');
+  });
+
+  it('a dry run without the claude CLI says the doorbell would be left out', async () => {
+    const r = await install(fakeDeps({ claude: false }), '--dry-run');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/the doorbell \(waking idle agents\) is left out: without the claude CLI/);
+  });
+
+  it('claude --version output is read wherever the version sits', () => {
+    expect(claudeVersionOf('2.1.353 (Claude Code)')).toBe('2.1.353');
+    expect(claudeVersionOf('Claude Code v2.2.0-beta.1\n')).toBe('2.2.0-beta.1');
+    expect(claudeVersionOf('unknown')).toBeNull();
   });
 
   it('--dry-run prints the plan and changes nothing', async () => {
@@ -123,7 +154,7 @@ describe('hub install claude', () => {
     expect(f.files.size).toBe(0);
     expect(r.out).toContain('dry run: nothing is changed');
     expect(r.out).toContain(`claude mcp add --scope project agent-hub -- "${NODE}"`);
-    expect(r.out).toContain(`${PROJECT}: add 5 hook(s)`);
+    expect(r.out).toContain(`${PROJECT}: add 6 hook(s) (with the doorbell)`);
   });
 
   it('no claude on PATH: prints the command, writes nothing, exit 1', async () => {
@@ -165,7 +196,7 @@ describe('hub install claude', () => {
     const f = fakeDeps();
     expect((await run(makeInstall(() => f.deps), ['claude', '--scope', 'user'], outsideRepo())).code).toBe(0);
     expect(f.calls).toEqual([mcp('remove', 'user'), mcp('add', 'user')]);
-    expect(hookCount(f.json(USER))).toBe(5);
+    expect(hookCount(f.json(USER))).toBe(6);
     await expectHubError(run(makeInstall(() => f.deps), ['claude'], outsideRepo()), 'NOT_A_GIT_REPO', '--scope user');
   });
 

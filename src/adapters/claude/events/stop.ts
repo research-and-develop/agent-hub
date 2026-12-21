@@ -12,13 +12,18 @@
  * Only questions still waiting on you hold: open, unread, unexpired, sender
  * live, claim not released. Notices, expired questions and questions from a
  * gone sender never do.
+ *
+ * A hold also records the held turn (`stop_held_turn`, the payload's
+ * `prompt_id`) in the same transaction, so the doorbell started by this same
+ * Stop knows the agent isn't going idle (`agents/waiter.ts`).
  */
+import { markStopHeld } from '../../../core/agents/turn';
 import type { HubContext } from '../../../core/context';
 import { withImmediateTx } from '../../../core/db/tx';
 import { plural } from '../../../core/format';
 import { advanceCursor, readCursor } from '../../../core/messages/cursors';
 import { hookMessages, type HookMessage } from '../../../core/messages/hookView';
-import type { MessageSeq, SessionId } from '../../../core/schemas';
+import type { MessageSeq, PromptId, SessionId } from '../../../core/schemas';
 import { TOOL } from '../../../core/toolNames';
 import { blockStop, framedSubject, type HookOutput } from '../output';
 import type { StopPayload } from '../payloads';
@@ -39,12 +44,16 @@ export function planHold(ctx: HubContext, session: SessionId): HoldPlan | null {
   return questions.length === 0 ? null : { seen, questions };
 }
 
-/** Claim the plan's questions for this hook: true for exactly one of any racing hooks. */
-export function commitHold(ctx: HubContext, session: SessionId, plan: HoldPlan): boolean {
+/** Claim the plan's questions for this hook: true for exactly one of any racing hooks. Records the held turn. */
+export function commitHold(ctx: HubContext, session: SessionId, plan: HoldPlan, turn?: PromptId): boolean {
   const last = plan.questions.at(-1);
   if (!last) return false;
   const db = ctx.db();
-  return withImmediateTx(db, () => advanceCursor(db, session, 'stop_held_upto', plan.seen, last.seq));
+  return withImmediateTx(db, () => {
+    const held = advanceCursor(db, session, 'stop_held_upto', plan.seen, last.seq);
+    if (held && turn !== undefined) markStopHeld(db, session, turn);
+    return held;
+  });
 }
 
 export function holdText(questions: HookMessage[]): string {
@@ -65,6 +74,6 @@ export function stop(call: ClaudeHookCall<StopPayload>): HookOutput | null {
   if (!ctx || !session) return null;
   const me = session.agent.session_id;
   const plan = planHold(ctx, me);
-  if (!plan || !commitHold(ctx, me, plan)) return null;
+  if (!plan || !commitHold(ctx, me, plan, payload.prompt_id)) return null;
   return blockStop(holdText(plan.questions));
 }

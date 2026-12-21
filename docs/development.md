@@ -35,8 +35,9 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   rebuild `messages` (create a copy, drop, rename) in a migration unless it
   maps the cursors in the same transaction. Guard: `no-vacuum.test.ts`.
 - A migration must leave a still-running older MCP server working: new
-  columns are nullable with no default (see `migration002.test.ts`, which
-  replays frozen v1 statements on v2).
+  columns are nullable with no default (see `migration002.test.ts` and
+  `migration003.test.ts`, which replay frozen statements of the previous
+  version on the new one).
 
 ## MCP tools
 
@@ -60,11 +61,15 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   output goes through `CliIo`, never `console.*`.
 - Hooks run `dist/hook.js` (`src/hook/`), its own entry, on every agent tool
   call: `node <abs path>/dist/hook.js claude <event>`, never `npx` or `tsx`
-  (each adds hundreds of ms). It always exits 0 and writes one JSON object or
-  nothing; every failure fails open. It opens the hub with `openForHook`,
-  never spawns git (walk-only git dirs, no git port) and never sweeps.
+  (each adds hundreds of ms). It exits 0 and writes one JSON object or
+  nothing; every failure fails open. One exception: an adapter's async hook
+  (Claude Code's doorbell, installed only as an async Stop hook) exits 2 when
+  it claims a wake, with exactly the wake text on stderr; log lines are held
+  until the end and dropped then (`src/hook/index.ts`). It opens the hub with
+  `openForHook`, never spawns git (walk-only git dirs, no git port) and never
+  sweeps; the doorbell writes only its waiter slot and its claim.
   Measure with `npm run build && npm run bench:hook` (2026-12-21, i7-12800H:
-  bare node 35 ms, hook with a hub DB 68 ms median).
+  bare node 33 ms, hook with a hub DB 67 ms median).
 - Each event's recorded payload has its expected output beside it
   (`fixtures/<version>/<name>.expected.json`, `null` = no output), replayed by
   `src/hook/run.test.ts`.

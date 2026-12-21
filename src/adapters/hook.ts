@@ -16,5 +16,18 @@ export interface HookDeps {
   openContext(cwd: AbsolutePath): HubContext;
 }
 
-/** One JSON object for stdout, or null for no output. Throwing is allowed: the entry fails open. */
-export type HookAdapter = (event: string, input: unknown, deps: HookDeps) => Record<string, unknown> | null;
+/** A long-running hook's verdict: wake the agent with this text (stderr, exit 2), or nothing (exit 0). */
+export interface HookWake {
+  wake: string;
+}
+
+/**
+ * One JSON object for stdout, or null for no output. Throwing is allowed: the
+ * entry fails open. Only an async hook (the doorbell) returns a Promise, and
+ * only its resolved `HookWake` makes the entry exit 2.
+ */
+export type HookAdapter = (
+  event: string,
+  input: unknown,
+  deps: HookDeps,
+) => Record<string, unknown> | null | Promise<HookWake | null>;

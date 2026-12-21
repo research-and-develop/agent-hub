@@ -1,7 +1,11 @@
 /**
- * The only hook file that touches the process's stdin and stdout. stdout is
- * the hook's answer to its harness: exactly one JSON object, or nothing.
+ * The only hook file that touches the process's stdin, stdout and stderr.
+ * stdout is the hook's answer to its harness: exactly one JSON object, or
+ * nothing. stderr carries log lines, held until the end (`heldStderr`), so
+ * that when a hook wakes its agent (exit 2) stderr is exactly the wake text.
  */
+import { writeSync } from 'node:fs';
+
 export interface HookIo {
   /** All of stdin as bytes (empty when stdin is a terminal). */
   readAll(): Promise<Buffer>;
@@ -20,3 +24,25 @@ export const processHookIo: HookIo = {
     process.stdout.write(json + '\n');
   },
 };
+
+/** At most this many log lines are kept for the end of a (long-running) hook. */
+export const HELD_LOG_LINES = 200;
+
+/** A log sink that holds lines; `flush` writes them to stderr, a wake drops them. */
+export function heldStderr(max = HELD_LOG_LINES) {
+  const lines: string[] = [];
+  return {
+    sink(line: string) {
+      if (lines.length < max) lines.push(line);
+    },
+    flush() {
+      for (const line of lines) writeSync(2, line + '\n');
+      lines.length = 0;
+    },
+  };
+}
+
+/** The wake text, alone on stderr, written synchronously before the exit. */
+export function writeWake(text: string): void {
+  writeSync(2, text.endsWith('\n') ? text : text + '\n');
+}

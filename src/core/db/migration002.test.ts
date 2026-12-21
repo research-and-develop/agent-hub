@@ -42,7 +42,7 @@ describe('v1 → v2', () => {
     seedClaim(db, a);
     seedMessage(db, a, b, { kind: 'question' });
     const before = snapshot(db);
-    expect(migrate(db)).toBe(2);
+    expect(migrate(db, MIGRATIONS.slice(0, 2))).toBe(2);
     expect(snapshot(db)).toEqual(before);
     const added = db
       .prepare(

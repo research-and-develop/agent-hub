@@ -15,33 +15,46 @@ export function dataVersion(db: DatabaseSync): number {
   return Number(row?.data_version ?? 0);
 }
 
+/** Time for the loop; tests pass a fake one. */
+export interface PollClock {
+  now(): number;
+  sleep(ms: number, signal?: AbortSignal): Promise<void>;
+}
+
+export const realClock: PollClock = {
+  now: () => Date.now(),
+  sleep: (ms, signal) => sleep(ms, undefined, { signal }),
+};
+
 export interface PollOptions {
   timeoutMs: number;
   pollMs?: number;
   recheckMs?: number;
   signal?: AbortSignal;
+  clock?: PollClock;
 }
 
 /** Resolve with the first non-null `check()` result, or null on timeout/abort. */
 export async function pollUntil<T>(db: DatabaseSync, check: () => T | null, opts: PollOptions): Promise<T | null> {
   const pollMs = opts.pollMs ?? 1_000;
   const recheckMs = opts.recheckMs ?? 5_000;
-  const deadline = Date.now() + opts.timeoutMs;
+  const clock = opts.clock ?? realClock;
+  const deadline = clock.now() + opts.timeoutMs;
   let version = dataVersion(db);
-  let lastCheck = Date.now();
+  let lastCheck = clock.now();
   const first = check();
   if (first !== null) return first;
 
-  while (Date.now() < deadline && !opts.signal?.aborted) {
+  while (clock.now() < deadline && !opts.signal?.aborted) {
     try {
-      await sleep(Math.min(pollMs, Math.max(0, deadline - Date.now())), undefined, { signal: opts.signal });
+      await clock.sleep(Math.min(pollMs, Math.max(0, deadline - clock.now())), opts.signal);
     } catch {
       return null; // aborted
     }
     const v = dataVersion(db);
-    if (v !== version || Date.now() - lastCheck >= recheckMs) {
+    if (v !== version || clock.now() - lastCheck >= recheckMs) {
       version = v;
-      lastCheck = Date.now();
+      lastCheck = clock.now();
       const result = check();
       if (result !== null) return result;
     }

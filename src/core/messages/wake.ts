@@ -1,7 +1,9 @@
 /**
- * The doorbell: `hub wait --agent <name>` blocks until a question that
- * deserves to WAKE that agent arrives, prints it, and exits — and the agent
- * harness turns the exit into a new turn.
+ * Waking an idle agent. Two waiters use this: `hub wait [--agent <name>]`
+ * (blocks until a question that deserves to WAKE that agent arrives, prints
+ * it, and exits; the agent harness turns the exit into a new turn) and the
+ * Claude Code doorbell (`src/adapters/claude/events/doorbell.ts`, an async
+ * Stop hook whose exit 2 wakes the session).
  *
  * What wakes (everything else waits for the agent's next turn):
  *   - questions only (a notice is an FYI, not worth a whole turn)
@@ -16,27 +18,32 @@ import { sweepDeadSessions } from '../agents/liveness';
 import { findLiveByName, getAgent } from '../agents/queries';
 import type { HubContext } from '../context';
 import { pollUntil } from '../db/poll';
-import { MessageRow, decodeRows, type AgentRow } from '../db/rows';
+import { SeqMessageRow, decodeRows, type AgentRow, type MessageRow } from '../db/rows';
 import { withImmediateTx } from '../db/tx';
 import { HubError } from '../errors';
-import type { AgentName, EpochMs, SessionId } from '../schemas';
+import type { AgentName, EpochMs, MessageSeq, SessionId } from '../schemas';
 import { buildViews, type MessageView } from './views';
 
 export const WAKES_PER_SENDER_PER_HOUR = 6;
 const HOUR_MS = 3_600_000;
 
-export function pendingWakes(db: DatabaseSync, me: SessionId, now: EpochMs): MessageRow[] {
+/**
+ * The questions that may wake `me` now, oldest first. `after` (a message
+ * position) skips what the agent was already shown: the doorbell passes its
+ * delivery cursors; `hub wait` passes nothing (0).
+ */
+export function pendingWakes(db: DatabaseSync, me: SessionId, now: EpochMs, after: MessageSeq | 0 = 0): SeqMessageRow[] {
   const rows = db
     .prepare(
-      `SELECT m.* FROM messages m JOIN agents s ON s.session_id = m.from_session
-       WHERE m.to_session = :me AND m.kind = 'question' AND m.closed_at IS NULL AND m.read_at IS NULL
+      `SELECT m.rowid AS seq, m.* FROM messages m JOIN agents s ON s.session_id = m.from_session
+       WHERE m.to_session = :me AND m.rowid > :after AND m.kind = 'question' AND m.closed_at IS NULL AND m.read_at IS NULL
          AND m.notified_at IS NULL AND (m.wait_until IS NULL OR m.wait_until > :now) AND s.ended_at IS NULL
          AND (SELECT count(*) FROM messages n
               WHERE n.from_session = m.from_session AND n.to_session = :me AND n.notified_at > :since) < :limit
        ORDER BY m.created_at`,
     )
-    .all({ me, now, since: now - HOUR_MS, limit: WAKES_PER_SENDER_PER_HOUR });
-  return decodeRows(MessageRow, rows, 'messages');
+    .all({ me, now, after, since: now - HOUR_MS, limit: WAKES_PER_SENDER_PER_HOUR });
+  return decodeRows(SeqMessageRow, rows, 'messages');
 }
 
 /**
@@ -44,12 +51,15 @@ export function pendingWakes(db: DatabaseSync, me: SessionId, now: EpochMs): Mes
  * whose mark this call made. Two waiters that both read the same pending
  * question race here; exactly one gets it back, the other keeps waiting.
  */
-export function claimWakes(db: DatabaseSync, rows: MessageRow[], now: EpochMs): MessageRow[] {
+export function claimWakes<R extends MessageRow>(db: DatabaseSync, rows: R[], now: EpochMs): R[] {
   if (rows.length === 0) return [];
-  return withImmediateTx(db, () => {
-    const mark = db.prepare('UPDATE messages SET notified_at = ? WHERE id = ? AND notified_at IS NULL');
-    return rows.filter((m) => Number(mark.run(now, m.id).changes) === 1);
-  });
+  return withImmediateTx(db, () => markWakes(db, rows, now));
+}
+
+/** `claimWakes` without its transaction, for a caller already inside one. */
+export function markWakes<R extends MessageRow>(db: DatabaseSync, rows: R[], now: EpochMs): R[] {
+  const mark = db.prepare('UPDATE messages SET notified_at = ? WHERE id = ? AND notified_at IS NULL');
+  return rows.filter((m) => Number(mark.run(now, m.id).changes) === 1);
 }
 
 export type WaitOutcome<V = MessageView> =

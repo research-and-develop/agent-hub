@@ -4,7 +4,7 @@
  * can't read, or one older than every entry, is `pull` (never a guess).
  *
  * Raise a level only after verifying it on a real version, with recorded
- * fixtures (`fixtures/<version>/`). `idle-wake` waits for the doorbell (H4b).
+ * fixtures (`fixtures/<version>/`), or a recorded probe (the plan's F0 table).
  */
 import type { DeliveryLevel, HarnessVersion } from '../../core/schemas';
 
@@ -12,6 +12,7 @@ type Version = readonly [number, number, number];
 
 export const VERIFIED: readonly { level: DeliveryLevel; since: Version; evidence: string }[] = [
   { level: 'turn-end', since: [2, 1, 352], evidence: 'F0 2026-12-18: SessionStart, UserPromptSubmit, PostToolUse, Stop fire with recorded payloads' },
+  { level: 'idle-wake', since: [2, 1, 353], evidence: 'F0 step 2 2026-12-21: an idle async + asyncRewake Stop hook exiting 2 starts a turn' },
 ];
 
 /** `2.1.352`, `2.1.352-beta.1` → [2, 1, 352]; anything else → null. */
