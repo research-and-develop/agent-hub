@@ -8,6 +8,7 @@ import type { HarnessSession } from '../../../core/agents/harness';
 import type { Pid } from '../../../core/schemas';
 import type { HookOutput } from '../output';
 import type { ClaudePayload } from '../payloads';
+import { editGate } from './editGate';
 import { inTurn } from './inTurn';
 import { sessionStart } from './sessionStart';
 import { stop } from './stop';
@@ -35,7 +36,7 @@ export function handleClaudeEvent(call: ClaudeHookCall): HookOutput | null {
       return inTurn({ ...call, payload: call.payload });
     case 'Stop':
       return stop({ ...call, payload: call.payload });
-    case 'PreToolUse': // H5
-      return null;
+    case 'PreToolUse':
+      return editGate({ ...call, payload: call.payload });
   }
 }

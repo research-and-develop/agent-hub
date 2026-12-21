@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2 and H3 done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3 and H5 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -174,7 +174,7 @@ related: []
 | ---: | --- | :---: | --- |
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[x]` done |
-| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H3, H4a done |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H3, H4a, H5 done; H4b left |
 | 3 | Install | I1 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -601,7 +601,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   attack pass recorded in Notes before code.
 - **Notes:**
 
-### `[ ]` H5 — Edit gate (PreToolUse on Edit|Write|MultiEdit|NotebookEdit)
+### `[x]` H5 — Edit gate (PreToolUse on Edit|Write|MultiEdit|NotebookEdit)
 - **Depends on:** A1
 - **Files:** `src/adapters/claude/events/editGate.ts`, tests
 - **Steps:** `file_path`/`notebook_path` (relative → against payload `cwd`; `\\?\`
@@ -614,7 +614,27 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   other worktree / case-different path / repo behind a junction / new file in new
   dirs / outside repo / unregistered (claimed and unclaimed) / stale holder / own
   symbol claim only (→ deny) / released or expired claim (→ allow).
-- **Notes:**
+- **Notes:** done 2026-12-21. Policy in core, wording in the adapter:
+  `core/claims/editPath.ts` (`editRepoPath`: `\\?\` and `\\?\UNC\` stripped, relative
+  resolved against payload `cwd`, nearest existing ancestor through `realpathSync.native`
+  plus the missing segments, relative to the worktree; outside, the worktree itself, another
+  drive or an invalid RepoPath → null). `core/claims/gate.ts`: `gateClaims` (one read, no
+  sweep, no transaction: unreleased, unexpired, non-resource claims; other holders only if
+  `looksLive`, the caller's own regardless of heartbeat so a sleeping session keeps its
+  claims; win32 folds both sides' paths before `targetsOverlap`; `sameWorktree` compares the
+  holder's `normalizeFsPath`'d worktree with the edit's) and pure `gateVerdict`.
+  `events/editGate.ts`: only Edit/Write/MultiEdit/NotebookEdit (a Read with `file_path` is
+  never gated); deny via `permissionDecision: deny`, a note via PreToolUse
+  `additionalContext` (never "allow"). Deny text: head with the file, ≤ 3 holder lines
+  ``- agent `x` claimed `<key>` (expires in …): "<reason>"; task "<task>"`` (expiry and claim
+  first, so a cut loses the task first), "+N more", then the never-cut ways forward (ask
+  with `hub_ask`, or `hub_claim` with `allowOverlap: true`, tell them, retry; unregistered:
+  register first). ≤ 600 code points, worst case tested. `AGENT_HUB_DB` from outside a repo
+  → no worktree → allow. Bench: edit gate with a DB 72.9 ms median, 77.8 ms p95 (post-tool-use
+  69.3 / 80.1). V1 should confirm PreToolUse `additionalContext` reaches the model on 2.1.352.
+  Mutation-checked: no liveness filter, no case folding, own symbol unlocking, worktree
+  ignored, no realpath, every tool gated, own claims needing liveness, expiry ignored,
+  notebook_path ignored each fail a test.
 
 ---
 

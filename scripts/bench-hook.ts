@@ -1,13 +1,14 @@
 /**
  * Hook latency (non-gating): runs the built dist/hook.js the way Claude Code
  * does (a fresh `node` process, payload on stdin) and prints median and p95
- * of 30 runs for: bare node, the hook with no hub DB, the hook with a DB.
+ * of 30 runs for: bare node, the hook with no hub DB, the hook with a DB, and
+ * the edit gate (PreToolUse) with a DB and nothing claimed.
  * Usage: npm run build && npm run bench:hook
  *
  * Runs under Node's type stripping: erasable TS only, no project imports.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,15 @@ const WARMUP = 3;
 const dir = mkdtempSync(path.join(os.tmpdir(), 'agent-hub-bench-'));
 const fixture = path.join(root, 'src', 'adapters', 'claude', 'fixtures', '2.1.352', 'post-tool-use.bash.json');
 const payload = JSON.stringify({ ...JSON.parse(readFileSync(fixture, 'utf8')), cwd: dir });
+// The edit gate needs a worktree: a minimal `.git` the hook's filesystem walk accepts.
+mkdirSync(path.join(dir, '.git'));
+writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+const editFixture = path.join(root, 'src', 'adapters', 'claude', 'fixtures', '2.1.352', 'pre-tool-use.edit.json');
+const editPayload = JSON.stringify({
+  ...JSON.parse(readFileSync(editFixture, 'utf8')),
+  cwd: dir,
+  tool_input: { file_path: path.join(dir, 'src', 'x.ts'), old_string: 'a', new_string: 'b' },
+});
 
 function time(args: string[], env: NodeJS.ProcessEnv, input: string): number {
   const t0 = process.hrtime.bigint();
@@ -52,6 +62,7 @@ try {
   measure('bare node', ['-e', ''], base);
   measure('hook, no hub DB', [hook, 'claude', 'post-tool-use'], { ...base, AGENT_HUB_DB: path.join(dir, 'missing.db') }, payload);
   measure('hook, with hub DB', [hook, 'claude', 'post-tool-use'], withDb, payload);
+  measure('edit gate, with hub DB', [hook, 'claude', 'pre-tool-use'], withDb, editPayload);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

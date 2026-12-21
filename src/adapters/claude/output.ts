@@ -8,7 +8,7 @@ import type { AgentName } from '../../core/schemas';
 
 export type HookOutput = Record<string, unknown>;
 
-type ContextEvent = 'SessionStart' | 'UserPromptSubmit' | 'PostToolUse';
+type ContextEvent = 'SessionStart' | 'UserPromptSubmit' | 'PostToolUse' | 'PreToolUse';
 
 /** Text added to the model's context for this event. */
 export const addContext = (event: ContextEvent, text: string): HookOutput => ({
