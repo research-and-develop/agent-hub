@@ -8,11 +8,16 @@ import type { HarnessSession } from '../../../core/agents/harness';
 import type { Pid } from '../../../core/schemas';
 import type { HookOutput } from '../output';
 import type { ClaudePayload } from '../payloads';
+import { sessionStart } from './sessionStart';
 
 export interface ClaudeHookCall<P extends ClaudePayload = ClaudePayload> {
   payload: P;
-  /** null: no usable hub here (none yet, another schema version, not a git repo). */
+  /** null: no usable hub here; `noHub` says why. */
   ctx: HubContext | null;
+  /** `missing`: a repo whose hub file doesn't exist yet (or has another schema version); `not-a-repo`: no repo here at all. */
+  noHub: 'missing' | 'not-a-repo' | null;
+  /** The hook process's environment (AGENT_HUB_NAME, CLAUDE_PID). */
+  env: NodeJS.ProcessEnv;
   /** The session this Claude process belongs to, if registered (`live` or `sleeping`). */
   session: HarnessSession | null;
   /** Claude Code's pid by the adapter's rule; null if it can't be known. */
@@ -21,7 +26,8 @@ export interface ClaudeHookCall<P extends ClaudePayload = ClaudePayload> {
 
 export function handleClaudeEvent(call: ClaudeHookCall): HookOutput | null {
   switch (call.payload.hook_event_name) {
-    case 'SessionStart': // H1
+    case 'SessionStart':
+      return sessionStart({ ...call, payload: call.payload });
     case 'UserPromptSubmit': // H2
     case 'PostToolUse': // H2
     case 'PreToolUse': // H5

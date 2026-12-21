@@ -27,6 +27,19 @@ export function endSession(db: DatabaseSync, id: SessionId, now: EpochMs): void 
 
 const LiveProbe = z.object({ session_id: SessionId, pid: Pid, heartbeat_at: EpochMs });
 
+/**
+ * The sweep's rule, evaluated without writing: for hooks, which read
+ * liveness but never sweep (a hook process has no session of its own to
+ * spare, so its sweep could end the very session it serves).
+ */
+export function looksLive(
+  a: { pid: Pid; heartbeat_at: EpochMs; ended_at: EpochMs | null },
+  now: number,
+  isPidAlive: (pid: number) => boolean,
+): boolean {
+  return a.ended_at === null && now - a.heartbeat_at <= STALE_AFTER_MS && isPidAlive(a.pid);
+}
+
 /** Mark dead sessions ended. Returns the ids it ended. Never ends this process's own session. */
 export function sweepDeadSessions(ctx: HubContext): SessionId[] {
   const db = ctx.db();

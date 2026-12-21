@@ -13,6 +13,7 @@ export function findLiveByName(db: DatabaseSync, name: AgentName): AgentRow | nu
   return row ? decodeRow(AgentRow, row, 'agents') : null;
 }
 
+/** Rows not yet ended, by name. Not a liveness check: sweep first, or filter with `looksLive`. */
 export function listLiveAgents(db: DatabaseSync): AgentRow[] {
   return decodeRows(AgentRow, db.prepare('SELECT * FROM agents WHERE ended_at IS NULL ORDER BY name').all(), 'agents');
 }

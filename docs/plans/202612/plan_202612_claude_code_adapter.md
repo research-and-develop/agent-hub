@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1 and H4a done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a and H1 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -174,7 +174,7 @@ related: []
 | ---: | --- | :---: | --- |
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[x]` done |
-| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H4a done |
 | 3 | Install | I1 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -471,7 +471,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Phase 2 — Delivery hooks & edit gate
 
-### `[ ]` H1 — SessionStart: nudge or re-orient
+### `[x]` H1 — SessionStart: nudge or re-orient
 - **Depends on:** A1
 - **Files:** `src/adapters/claude/events/sessionStart.ts`, tests
 - **Steps:** no session → who is live here, and "`hub_register` (name + one-line task)
@@ -483,7 +483,18 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Acceptance:** per `source` fixture: output contains the name, each claim and the
   inbox summary (or the register instruction), ≤ 600 chars; no-row-yet with
   `AGENT_HUB_NAME` set → register instruction; rewind tested.
-- **Notes:**
+- **Notes:** done 2026-12-21. `events/sessionStart.ts`. Deviation: a session found re-orients
+  on **every** source (at `startup` that means AGENT_HUB_NAME registered it first, and
+  naming it is accurate); the rewind stays on clear/compact/resume only. Dispatch now
+  passes `noHub` (`missing`: a repo whose hub file doesn't exist yet or has another schema →
+  the nudge without a live list; `not-a-repo` → no output, so a user-scope install stays
+  quiet outside repos) and `env`. Live list: `looksLive` (new in `liveness.ts`, the sweep's
+  rule read-only; `hookView` uses it too), other agents' tasks framed (60 code points).
+  Claims oldest first, ≤ 5 then "+N more", each cut to 50; own task cut to 100; whole text
+  capped at 600 code points (reached only by the nudge with many long-named live agents;
+  a test covers it). A failed rewind (busy) is logged and the text still goes out.
+  Goldens for `session-start.{startup,resume}` now hold the re-orient text. Mutation-checked:
+  no rewind, no cap, no not-a-repo silence each fail a test.
 
 ### `[ ]` H2 — In-turn digest (PostToolUse, UserPromptSubmit)
 - **Depends on:** A1

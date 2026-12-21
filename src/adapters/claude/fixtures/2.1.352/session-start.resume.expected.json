@@ -1,1 +1,6 @@
-null
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SessionStart",
+    "additionalContext": "agent-hub: you are `worker` (task: \"testing hooks\"), holding no claims. Inbox: nothing unread."
+  }
+}

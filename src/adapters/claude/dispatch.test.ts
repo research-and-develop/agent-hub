@@ -90,7 +90,7 @@ describe('claudeHook dispatch', () => {
 
   it('no usable hub: ctx and session null, the handler still runs (it may nudge)', () => {
     claudeHook('session-start', payload('session-start.startup'), deps(undefined, false).d);
-    expect(lastCall()).toMatchObject({ ctx: null, session: null });
+    expect(lastCall()).toMatchObject({ ctx: null, session: null, noHub: 'missing' });
   });
 
   it('a busy hub loses only the hook record, not the event', () => {

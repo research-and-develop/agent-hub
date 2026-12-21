@@ -10,19 +10,18 @@ import { isHubError } from '../../core/errors';
 import type { Pid } from '../../core/schemas';
 import type { HookAdapter } from '../hook';
 import { claudeCapability } from './capabilities';
-import { handleClaudeEvent } from './events';
+import { handleClaudeEvent, type ClaudeHookCall } from './events';
 import { claudeHarnessPid } from './harnessPid';
 import { CLAUDE_EVENTS, ClaudePayload, isClaudeEvent } from './payloads';
 
-const NO_HUB = new Set(['HUB_UNAVAILABLE', 'NOT_A_GIT_REPO']);
-
-/** The session, or null; `hub: false` when there is no usable hub at all. */
-function lookUp(ctx: HubContext, harnessPid: Pid | null): { hub: boolean; session: HarnessSession | null } {
+/** The session, or null; `noHub` says why there is no usable hub at all. */
+function lookUp(ctx: HubContext, harnessPid: Pid | null): { noHub: ClaudeHookCall['noHub']; session: HarnessSession | null } {
   try {
     ctx.db();
-    return { hub: true, session: harnessPid === null ? null : findSessionByHarness(ctx, 'claude-code', harnessPid) };
+    return { noHub: null, session: harnessPid === null ? null : findSessionByHarness(ctx, 'claude-code', harnessPid) };
   } catch (e) {
-    if (isHubError(e) && NO_HUB.has(e.code)) return { hub: false, session: null };
+    if (isHubError(e) && e.code === 'HUB_UNAVAILABLE') return { noHub: 'missing', session: null };
+    if (isHubError(e) && e.code === 'NOT_A_GIT_REPO') return { noHub: 'not-a-repo', session: null };
     throw e;
   }
 }
@@ -38,7 +37,7 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
   const harnessPid = claudeHarnessPid(deps.env, deps.ppid);
   const ctx = deps.openContext(payload.cwd);
   try {
-    const { hub, session } = lookUp(ctx, harnessPid);
+    const { noHub, session } = lookUp(ctx, harnessPid);
     if (session) {
       try {
         noteHookRan(ctx, session.agent.session_id, claudeCapability(session.agent.harness_version));
@@ -46,7 +45,7 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
         deps.log.debug('could not record the hook run; next time', { error: e instanceof Error ? e.message : String(e) });
       }
     }
-    return handleClaudeEvent({ payload, ctx: hub ? ctx : null, session, harnessPid });
+    return handleClaudeEvent({ payload, ctx: noHub ? null : ctx, noHub, env: deps.env, session, harnessPid });
   } finally {
     ctx.close();
   }

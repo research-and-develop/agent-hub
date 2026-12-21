@@ -4,7 +4,7 @@
  * and must never spawn a process) and without sweeping (hooks read liveness,
  * never write it). Sender liveness uses the sweep's own rule, read-only.
  */
-import { STALE_AFTER_MS } from '../agents/liveness';
+import { looksLive } from '../agents/liveness';
 import { namesBySession } from '../agents/queries';
 import type { HubContext } from '../context';
 import { MESSAGE_WITH_SEQ_COLUMNS, SeqMessageRow, decodeRows } from '../db/rows';
@@ -44,8 +44,7 @@ export function hookMessages(ctx: HubContext, me: SessionId, after: MessageSeq):
   const released = releasedClaims(ctx, rows, now);
   return rows.map((r) => {
     const sender = senders.get(r.from_session);
-    const senderGone =
-      !sender || sender.ended_at !== null || now - sender.heartbeat_at > STALE_AFTER_MS || !ctx.isPidAlive(sender.pid);
+    const senderGone = !sender || !looksLive(sender, now, ctx.isPidAlive);
     const { state } = deliveryState({
       kind: r.kind,
       closedReason: r.closed_reason,
