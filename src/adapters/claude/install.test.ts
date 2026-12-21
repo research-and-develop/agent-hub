@@ -19,7 +19,7 @@ import {
 
 const CMD = { node: 'C:\\Program Files\\nodejs\\node.exe', hookJs: 'D:\\tools\\agent-hub\\dist\\hook.js' };
 const ours = (cli: string) => ({ type: 'command', command: CMD.node, args: [CMD.hookJs, 'claude', cli], timeout: 10 });
-const doorbell = { type: 'command', command: CMD.node, args: [CMD.hookJs, 'claude', 'doorbell'], async: true, asyncRewake: true, timeout: 1200 };
+const doorbell = { type: 'command', command: CMD.node, args: [CMD.hookJs, 'claude', 'doorbell'], async: true, asyncRewake: true, timeout: 3600 };
 const lint = { type: 'command', command: 'npx eslint --fix' };
 
 /** A settings file someone already uses: permissions, a model, and their own hooks. */

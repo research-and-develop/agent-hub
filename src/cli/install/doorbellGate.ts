@@ -2,7 +2,7 @@
  * Whether `hub install claude` adds the doorbell (H4b). It is an async +
  * asyncRewake Stop hook, verified only from Claude Code 2.1.353 on (the
  * capability table's `idle-wake`); an older or unreadable version might run
- * it synchronously and block every turn end for 19 minutes, so it is left
+ * it synchronously and block every turn end for an hour, so it is left
  * out, with a note saying why. `--no-doorbell` leaves it out silently.
  */
 import { claudeCapability } from '../../adapters/claude/capabilities';

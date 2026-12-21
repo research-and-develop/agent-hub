@@ -1,8 +1,10 @@
 /**
  * The hub context a hook runs with: the payload's cwd, the hook open (no
- * create, no migrate, 500 ms busy timeout; F1), and no git at all. Git dirs
- * come from the filesystem walk only; a layout the walk can't read (GIT_DIR
- * set, a bare repo) means no hub for the hook, never a spawned `git`.
+ * create, no migrate, 500 ms busy timeout), and no git at all. The hub file
+ * is machine-wide, so a hook outside any repo still reaches its handler.
+ * Git dirs and the project come from the filesystem walk only; a layout the
+ * walk can't read (GIT_DIR set, a bare repo) means no worktree and no
+ * project, never a spawned `git`.
  */
 import { createHubContext, type HubContext } from '../core/context';
 import type { DbOpener } from '../core/db/open';
@@ -16,6 +18,7 @@ import type { AbsolutePath, EpochMs } from '../core/schemas';
 /** Hooks never ask git anything: staleness-by-git is for the inbox, not a hook. */
 export const NO_GIT: GitPort = { context: () => null, commitsTouchingSince: () => null };
 
+/** Git dirs for the edit gate's worktree: the walk, or NOT_A_GIT_REPO (the gate then stays quiet). */
 export const walkOnly: GitDirFinder = (cwd, env) => {
   const walk = walkGitDirs(cwd, env);
   if (walk.kind === 'found') return walk.dirs;

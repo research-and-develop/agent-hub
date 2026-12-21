@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { LATEST_SCHEMA_VERSION } from '../core/db/migrate';
@@ -7,9 +11,22 @@ import { bufferIo } from './io';
 import { main } from './main';
 
 async function run(...argv: string[]) {
+  return runIn(testHubContext(), ...argv);
+}
+
+async function runIn(ctx: ReturnType<typeof testHubContext>, ...argv: string[]) {
   const io = bufferIo();
-  const code = await main(argv, testHubContext(), io);
+  const code = await main(argv, ctx, io);
   return { code, out: io.stdout.join('\n'), err: io.stderr.join('\n') };
+}
+
+/** A repo the walk recognises (`.git/HEAD`), with or without an old per-repo hub file. */
+function tempRepo(withLeftover: boolean): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agent-hub-cli-'));
+  mkdirSync(path.join(dir, '.git'));
+  writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/master\n');
+  if (withLeftover) writeFileSync(path.join(dir, '.git', 'agent-hub.db'), '');
+  return dir;
 }
 
 describe('hub CLI', () => {
@@ -18,6 +35,21 @@ describe('hub CLI', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain(`schema:   v${LATEST_SCHEMA_VERSION}`);
     expect(r.out).toContain('AGENT_HUB_DB');
+  });
+
+  it.each([true, false])('status names a leftover per-repo hub file (present: %s)', async (present) => {
+    const dir = tempRepo(present);
+    try {
+      const ctx = testHubContext({ cwd: dir, env: { GIT_CEILING_DIRECTORIES: path.dirname(dir) } });
+      const r = await runIn(ctx, 'status');
+      const json = JSON.parse((await runIn(ctx, 'status', '--json')).out) as { leftover: string | null };
+      ctx.close();
+      expect(r.out.includes('leftover:')).toBe(present);
+      expect(r.out.includes(path.join(dir, '.git', 'agent-hub.db'))).toBe(present);
+      expect(json.leftover === null).toBe(!present);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('status --json prints exactly one JSON line', async () => {

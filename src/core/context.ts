@@ -1,9 +1,11 @@
 /**
  * The per-process hub context shared by the MCP server and the CLI.
  *
- * The DB opens lazily: an MCP server started outside a git repo still comes
- * up, and the first tool call gets a readable NOT_A_GIT_REPO error instead of
- * the agent seeing an opaque "server failed to start".
+ * The DB opens lazily: an MCP server whose hub folder can't be written still
+ * comes up, and the first tool call gets a readable HUB_UNAVAILABLE error
+ * instead of the agent seeing an opaque "server failed to start". The file is
+ * machine-wide (core/location.ts); `project()` says which repo this session
+ * works in (core/project.ts), null outside one.
  *
  * `session` is this process's own registration. One MCP server process is
  * one agent session: it registers once, heartbeats on a timer, and ends the
@@ -15,9 +17,20 @@ import { openHubDb, type DbOpener } from './db/open';
 import { HubError } from './errors';
 import { createGitPort, type GitPort } from './git';
 import { locateGitDirs, type GitDirFinder, type GitDirs } from './gitDirs';
-import { resolveHubLocation, type HubLocation } from './location';
+import { hubPathWarning, resolveHubLocation, type HubLocation } from './location';
 import { createLogger, type Logger } from './log';
-import { AgentName, Pid, nowMs, type AgentKind, type EpochMs, type HarnessKind, type HarnessVersion, type SessionId } from './schemas';
+import { projectOf, type ProjectFinder } from './project';
+import {
+  AgentName,
+  Pid,
+  nowMs,
+  type AgentKind,
+  type EpochMs,
+  type HarnessKind,
+  type HarnessVersion,
+  type ProjectId,
+  type SessionId,
+} from './schemas';
 
 /** The harness process a session belongs to, learned from the MCP handshake. */
 export interface SessionHarness {
@@ -53,6 +66,8 @@ export interface HubContext {
   location(): HubLocation;
   /** This cwd's common git dir and worktree root (read from disk; git only as fallback). */
   gitDirs(): GitDirs;
+  /** This cwd's project (the walk only, memoised); null outside a readable repo. */
+  project(): ProjectId | null;
   db(): DatabaseSync;
   close(): void;
 }
@@ -80,6 +95,8 @@ export function createHubContext(opts: {
   open?: DbOpener;
   /** How to find git dirs. Default `locateGitDirs`; tests inject one to count calls. */
   findGitDirs?: GitDirFinder;
+  /** How to find the project. Default `projectOf` (the walk); tests fix it. */
+  findProject?: ProjectFinder;
 }): HubContext {
   const log = opts.log ?? createLogger('agent-hub');
   let location: HubLocation | undefined;
@@ -91,8 +108,15 @@ export function createHubContext(opts: {
   let gitDirs: GitDirs | undefined;
   const findGitDirs = opts.findGitDirs ?? locateGitDirs;
   const resolveGitDirs = (): GitDirs => (gitDirs ??= findGitDirs(opts.cwd, opts.env));
-  const resolve = (): HubLocation =>
-    (location ??= resolveHubLocation({ cwd: opts.cwd, env: opts.env, findGitDirs: () => resolveGitDirs() }));
+  let project: { id: ProjectId | null } | undefined;
+  const resolveProject = (): ProjectId | null => (project ??= { id: (opts.findProject ?? projectOf)(opts.cwd, opts.env) }).id;
+  const resolve = (): HubLocation => {
+    if (location) return location;
+    location = resolveHubLocation({ cwd: opts.cwd, env: opts.env });
+    const warning = hubPathWarning(location.path);
+    if (warning) log.warn(warning, { path: location.path });
+    return location;
+  };
 
   return {
     cwd: opts.cwd,
@@ -107,12 +131,13 @@ export function createHubContext(opts: {
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,
     gitDirs: resolveGitDirs,
+    project: resolveProject,
     db() {
       if (!db) {
         const loc = resolve();
         const opened = (opts.open ?? openHubDb)(loc.path, log);
         if (!opened) {
-          throw new HubError('HUB_UNAVAILABLE', `No usable agent-hub database at ${loc.path} (missing, or another schema version). Start an agent with the agent-hub MCP server here, or rebuild agent-hub.`, { path: loc.path });
+          throw new HubError('HUB_UNAVAILABLE', `No agent-hub database at ${loc.path} yet. Start an agent with the agent-hub MCP server, or run \`hub status\`.`, { path: loc.path, why: 'missing' });
         }
         db = opened;
         log.debug('hub db opened', { path: loc.path, source: loc.source });

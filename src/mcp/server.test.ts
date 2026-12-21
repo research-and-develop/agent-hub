@@ -1,4 +1,8 @@
 /** End to end through a real MCP client over an in-memory transport. */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -43,6 +47,26 @@ describe('agent-hub MCP server', () => {
     const ctx = testHubContext({ ppid: 777, env: { AGENT_HUB_NAME: 'eager', CLAUDE_PID: '888' } });
     await connect(ctx, { name: 'claude-code', version: '2.1.352' });
     await vi.waitFor(() => expect(ctx.session.harness?.pid).toBe(888));
+  });
+
+  it('an unusable hub folder: the server still starts, and a tool says what to fix', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'agent-hub-blocked-'));
+    const blocker = path.join(dir, 'agent-hub');
+    writeFileSync(blocker, 'a file where the hub folder should be');
+    try {
+      const ctx = testHubContext({ dbPath: path.join(blocker, 'hub.db'), ppid: 777, env: { AGENT_HUB_NAME: 'eager' } });
+      const client = await connect(ctx, { name: 'claude-code', version: '2.1.352' });
+      expect((await client.listTools()).tools.length).toBe(TOOLS.length);
+      const result = await client.callTool({ name: 'hub_status', arguments: {} });
+      const [first] = result.content as { type: string; text: string }[];
+      expect(result.isError).toBe(true);
+      expect(first?.text).toMatch(/^HUB_UNAVAILABLE: /);
+      expect(first?.text).toContain(blocker);
+      expect(first?.text).toContain('AGENT_HUB_DB');
+      ctx.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('without AGENT_HUB_NAME the handshake registers nothing', async () => {

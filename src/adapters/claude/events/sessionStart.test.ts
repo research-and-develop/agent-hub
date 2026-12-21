@@ -28,12 +28,13 @@ function claudeSession(name: string, task = 'splitting listForApiFeed.ts') {
   return { mcp, agent };
 }
 
-function run(source: string, opts: { env?: NodeJS.ProcessEnv; noHub?: ClaudeHookCall['noHub']; hook?: HubContext } = {}) {
+function run(source: string, opts: { env?: NodeJS.ProcessEnv; noHub?: ClaudeHookCall['noHub']; schema?: ClaudeHookCall['schema']; hook?: HubContext } = {}) {
   const ctx = opts.noHub ? null : (opts.hook ?? hub.agent());
   const call: ClaudeHookCall<SessionStartPayload> = {
     payload: SessionStartPayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source }),
     ctx,
     noHub: opts.noHub ?? null,
+    ...(opts.schema ? { schema: opts.schema } : {}),
     env: opts.env ?? {},
     session: ctx ? findSessionByHarness(ctx, 'claude-code', CLAUDE) : null,
     harnessPid: CLAUDE,
@@ -136,13 +137,20 @@ describe('H1 SessionStart: nudge an unregistered session', () => {
     expect(run('startup', { hook: hub.agent({ isPidAlive: (p) => p !== dead.pid }) })).toContain('Live here: no other agents.');
   });
 
-  it('a repo with no hub file yet: the nudge, without a live list', () => {
+  it('no hub file yet: the nudge, without a live list', () => {
     expect(run('startup', { noHub: 'missing' })).toBe(
       'agent-hub: this session is not registered. Before editing, call hub_register with your name (your session name) and a one-line task.',
     );
   });
 
-  it('not a git repo: nothing (a user-wide install firing elsewhere)', () => {
-    expect(run('startup', { noHub: 'not-a-repo' })).toBeNull();
+  it.each([
+    ['older file', { found: 3, known: 4 }, 'Run `hub status`'],
+    ['newer file', { found: 5, known: 4 }, 'rebuild it'],
+  ])('another schema version (%s): says hooks are off and how to fix it', (_name, schema, fix) => {
+    const text = run('startup', { noHub: 'schema', schema }) ?? '';
+    expect(text).toContain(`schema v${schema.found}, and this build knows v${schema.known}`);
+    expect(text).toContain(fix);
+    expect(text).toContain('restart this session');
+    expect([...text].length).toBeLessThanOrEqual(SESSION_START_MAX);
   });
 });

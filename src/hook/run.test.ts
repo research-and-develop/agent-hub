@@ -4,15 +4,17 @@
  * resolved wake exits 2), never spawns a process, and each recorded payload
  * gives its expected output.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerAgent } from '../core/agents/register';
+import { resolveHubLocation } from '../core/location';
 import { createLogger } from '../core/log';
-import { EpochMs, HarnessVersion, Pid, RegisterInput } from '../core/schemas';
+import { AbsolutePath, EpochMs, HarnessVersion, Pid, RegisterInput } from '../core/schemas';
 import { sharedHub } from '../core/testContext';
 import { createHookContext } from './context';
 import type { HookIo } from './io';
@@ -130,13 +132,16 @@ describe('every path fails open', () => {
     expectContract(h.writes);
   });
 
-  it('no hub at the payload cwd (no AGENT_HUB_DB, no repo) → no output, no throw', async () => {
-    const h = harness(JSON.stringify({ ...JSON.parse(startup), cwd: path.parse(process.cwd()).root }), {
+  it('no hub file yet (machine location, nothing there) → the register nudge, nothing created', async () => {
+    const machine = resolveHubLocation({ cwd: process.cwd(), env: {} }).path;
+    const h = harness(startup, {
       env: {},
-      openContext: (cwd) => createHookContext(cwd, { env: { GIT_CEILING_DIRECTORIES: path.parse(process.cwd()).root }, log: createLogger('t', { level: 'silent' }) }),
+      openContext: (cwd) => createHookContext(cwd, { env: {}, log: createLogger('t', { level: 'silent' }) }),
     });
     await h.run(['claude', 'session-start']);
-    expect(h.writes).toEqual([]);
+    expectContract(h.writes);
+    expect(h.writes[0]).toContain('this session is not registered');
+    expect(existsSync(machine)).toBe(false);
   });
 
   it('an adapter answer is written once, as one JSON line', async () => {
@@ -157,6 +162,37 @@ describe('every path fails open', () => {
     await expect(h.run(['fake', 'x'])).resolves.toEqual({ exitCode: 0, wake: null });
     expect(h.writes).toEqual([]);
     expect(h.logs.join('\n')).toMatch(/fail open/);
+  });
+});
+
+describe('outside any repo', () => {
+  const startup = readFileSync(path.join(FIXTURES, 'session-start.startup.json'), 'utf8');
+  it.each([
+    ['a plain folder', (_dir: string) => undefined],
+    [
+      'a bare repo layout (the walk can not read it)',
+      (dir: string) => {
+        writeFileSync(path.join(dir, 'HEAD'), 'ref: refs/heads/master\n');
+        mkdirSync(path.join(dir, 'objects'));
+      },
+    ],
+  ])('in %s the hook reaches its handler: no project, the session re-oriented, no git spawned', async (_name, layout) => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'agent-hub-norepo-'));
+    layout(folder);
+    try {
+      const probe = createHookContext(AbsolutePath.parse(folder), { env: { GIT_CEILING_DIRECTORIES: path.dirname(folder) }, log: createLogger('t', { level: 'silent' }) });
+      expect(probe.project()).toBeNull();
+      const env = { AGENT_HUB_DB: dbPath, CLAUDE_PID: String(CLAUDE), GIT_CEILING_DIRECTORIES: path.dirname(folder) };
+      const h = harness(JSON.stringify({ ...JSON.parse(startup), cwd: folder }), {
+        env,
+        openContext: (cwd) => createHookContext(cwd, { env, log: createLogger('t', { level: 'silent' }), isPidAlive: () => true, now: () => EpochMs.parse(hub.clock.t) }),
+      });
+      await h.run(['claude', 'session-start']);
+      expectContract(h.writes);
+      expect(h.writes[0]).toContain('you are `worker`');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

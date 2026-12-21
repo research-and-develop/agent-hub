@@ -25,7 +25,9 @@ import {
   MessageKind,
   MessageSeq,
   Pid,
+  ProjectId,
   SessionId,
+  SqliteBool,
   TaskSummary,
   ThreadId,
   summarizeIssues,
@@ -49,6 +51,10 @@ export const AgentRow = z.object({
   harness_pid: Pid.nullable(),
   harness_version: HarnessVersion.nullable(),
   hook_seen_at: EpochMs.nullable(),
+  // 004: the session's project (fixed at registration; NULL = no readable repo) and its name's kind.
+  project: ProjectId.nullable(),
+  /** true = a default name the hub chose; NULL and 0 are both an explicit name. */
+  name_auto: SqliteBool.nullable(),
 });
 export type AgentRow = z.output<typeof AgentRow>;
 
@@ -91,6 +97,8 @@ export const ClaimRow = z.object({
   created_at: EpochMs,
   expires_at: EpochMs,
   released_at: EpochMs.nullable(),
+  // 004: the holder's project for file/dir/symbol claims; NULL for resource claims (machine-wide) and legacy rows.
+  project: ProjectId.nullable(),
 });
 export type ClaimRow = z.output<typeof ClaimRow>;
 

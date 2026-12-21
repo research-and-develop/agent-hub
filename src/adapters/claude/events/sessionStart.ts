@@ -71,8 +71,17 @@ function reorient(ctx: HubContext, call: ClaudeHookCall<SessionStartPayload>): s
   return `agent-hub: you are \`${agent.name}\` (task: "${cleanUntrusted(agent.task, 100)}"), holding ${listed(claims, 'no claims')}. ${inbox}`;
 }
 
+/** One stale checkout migrating the shared file silences every other build's hooks: say so, not only in a log. */
+function schemaLine(schema: { found: number; known: number }): string {
+  const fix =
+    schema.found < schema.known
+      ? 'Run `hub status` from this agent-hub build (it migrates the file), then restart this session.'
+      : 'This agent-hub build is older than the file: rebuild it (`npm run build`), then restart this session.';
+  return `agent-hub: hooks are off here. The hub database is at schema v${schema.found}, and this build knows v${schema.known}. ${fix} Hub tools may still answer.`;
+}
+
 export function sessionStart(call: ClaudeHookCall<SessionStartPayload>): HookOutput | null {
-  if (call.noHub === 'not-a-repo') return null;
+  if (call.noHub === 'schema' && call.schema) return addContext('SessionStart', capped(schemaLine(call.schema)));
   const text = call.ctx && call.session ? reorient(call.ctx, call) : registerNudge(call);
   return text ? addContext('SessionStart', capped(text)) : null;
 }

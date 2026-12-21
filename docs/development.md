@@ -16,6 +16,12 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   (= one connection) per agent, exactly like separate processes.
 - Call operations with `Input.parse(...)`, so tests exercise the same
   decoding the tools do.
+- **Never the real hub:** `vitest.setup.ts` points `HOME`, `USERPROFILE`,
+  `LOCALAPPDATA` and `os.homedir()` at a temp folder for every test file and
+  drops `AGENT_HUB_DB` (guard: `no-real-hub.test.ts`). Call `os.homedir()` on
+  the `node:os` default export, never as a named import, or the setup can't
+  redirect it. `testHubContext({ project })` puts an agent in a given repo
+  (`null` = outside any repo); `ctx.calls` counts git and git-dir lookups.
 
 ## Schema migrations
 
@@ -112,7 +118,7 @@ Never work around the policy itself: that is the machine owner's call.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AGENT_HUB_DB` | `<git common dir>/agent-hub.db` | Override the hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). |
+| `AGENT_HUB_DB` | Windows `%LOCALAPPDATA%\agent-hub\hub.db`, elsewhere `~/.agent-hub/hub.db` | Override the machine-wide hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). A network share or OneDrive path logs a warning. |
 | `AGENT_HUB_NAME` | none | Auto-register under this name as soon as the MCP client connects (set per terminal); if that fails, on the first tool call that needs a session. Invalid names are ignored with a warning. |
 | `CLAUDE_PID` | set by Claude Code | Read, never set: the Claude Code process a hook or Bash command belongs to (`src/adapters/claude/harnessPid.ts`). The MCP server doesn't get it and uses its parent pid. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Read, never set: Claude Code's config dir; `hub install claude --scope user` writes hooks to `settings.json` there. |

@@ -113,7 +113,7 @@ once a second (cheap, and changed only by *other* connections' commits;
 was never shown arrives it claims it and exits 2, which starts a new turn
 with its text (verified 2026-12-21). It stays only while its turn is the
 latest one (by the harness's turn id), so it never rings into a busy turn,
-and it leaves within the hook's timeout (~19 min). `hub wait [--agent]` is
+and it leaves within the hook's timeout (~59 min). `hub wait [--agent]` is
 the same waiter as a command, for other harnesses and by hand. Rejected
 alternatives: `claude -p --resume` (two writers on one transcript); a
 `Stop` hook that blocks while it waits (the session looks permanently busy,

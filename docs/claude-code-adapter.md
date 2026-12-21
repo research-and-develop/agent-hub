@@ -40,7 +40,7 @@ The hooks it adds, one group each:
 | `PreToolUse` | `pre-tool-use` | `Edit\|Write\|MultiEdit\|NotebookEdit` | 10 s | edit gate |
 | `PostToolUse` | `post-tool-use` | `*` | 10 s | in-turn digest |
 | `Stop` | `stop` | | 10 s | turn-end hold |
-| `Stop` | `doorbell` | | 1200 s, `async`, `asyncRewake` | idle wake |
+| `Stop` | `doorbell` | | 3600 s, `async`, `asyncRewake` | idle wake |
 
 - **Exec form.** Each entry is `{type: "command", command: <abs node.exe>, args: [<abs dist/hook.js>, "claude", <event>]}`.
   `node.exe` is the real executable (`process.execPath` at install), not a
@@ -55,7 +55,7 @@ The hooks it adds, one group each:
   `claude --version` (a dry run reads it too). If the version is older or can't
   be read, the doorbell is left out and install prints why. An older Claude Code
   might run the hook synchronously, and then every turn end would block for up
-  to 20 minutes. `--no-doorbell` leaves it out without a note.
+  to an hour. `--no-doorbell` leaves it out without a note.
 - **Order of steps:** parse every settings file involved (any it can't edit
   safely is refused, and nothing changes); print the plan (`--dry-run` stops
   here); `claude mcp remove`, then `claude mcp add`; write the hooks (if that
@@ -173,7 +173,7 @@ doesn't hold the turn end. That is why this design replaced the rejected
    this is the hub's doorbell (not the user, not an error), the agent's name,
    and "answer with `hub_reply`". The text makes sense after `/clear`. The
    questions themselves reach the new turn through H2's digest.
-6. **Leaving.** It leaves the slot and exits 0: after 1140 s (60 s inside
+6. **Leaving.** It leaves the slot and exits 0: after 3540 s (60 s inside
    Claude Code's timeout), when the Claude Code process is gone, or when it is
    no longer current. A sweep (laptop sleep) doesn't end it; it waits,
    claiming nothing, until the heartbeat revives the row. After an MCP server
@@ -214,10 +214,11 @@ harnesses and for use by hand. It never takes the slot.
   `hub install claude`; it adds hooks a newer version brings, such as the
   doorbell. Restart running Claude Code sessions, so their MCP servers run the
   new build too.
-- **The doorbell lasts about 19 minutes** after the agent goes idle.
-  `timeout: 1200` held in testing (woke at 700 s), and `timeout: 30` killed
-  the hook at 30 s. Longer timeouts are untested. An agent idle longer drops
-  to `turn-end`: its questions wait for its next turn.
+- **The doorbell lasts about 59 minutes** after the agent goes idle.
+  `timeout: 3600` held in testing (a hook that slept 3000 s still woke the
+  session, 2.1.353, 2026-12-21), and `timeout: 30` killed the hook at 30 s.
+  An agent idle longer drops to `turn-end`: its questions wait for its next
+  turn.
 - **`/clear` keeps the doorbell running.** The cleared conversation has a new
   `session_id` but the same Claude Code process, and a doorbell from before
   the clear can still wake it. `/compact` keeps `session_id` and doesn't fire

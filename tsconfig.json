@@ -26,5 +26,5 @@
     // Deliberately NOT incremental: a stale .tsbuildinfo can report green
     // over real errors. A cold check is the only one worth trusting.
   },
-  "include": ["src/**/*", "scripts/**/*", "vitest.config.ts"]
+  "include": ["src/**/*", "scripts/**/*", "vitest.config.ts", "vitest.setup.ts"]
 }

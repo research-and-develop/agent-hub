@@ -9,7 +9,8 @@
  *   hook      ← core, adapters. dist/hook.js runs on every agent tool
  *               call: no SDK, no cli.
  *
- * `import type` is exempt (erased at build). Tests may also import vitest.
+ * `import type` is exempt (erased at build). Tests may also import vitest,
+ * and esbuild (to bundle an entry a test runs as a real child process).
  */
 import path from 'node:path';
 
@@ -39,7 +40,7 @@ function violation(file: string, spec: string): string | null {
     const layer = layerOf(target);
     return rule.layers.includes(layer) ? null : `${layerOf(file)} may not import ${layer} (${spec})`;
   }
-  if (isTestFile(file) && /^vitest(\/|$)/.test(spec)) return null;
+  if (isTestFile(file) && /^(vitest|esbuild)(\/|$)/.test(spec)) return null;
   if (isTestFile(file) && /^@modelcontextprotocol\/sdk\//.test(spec) && layerOf(file) === 'mcp') return null;
   return rule.packages.some((p) => p.test(spec)) ? null : `${layerOf(file)} may not import package "${spec}"`;
 }

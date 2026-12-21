@@ -11,6 +11,7 @@
 import { sql as m001 } from './001_init';
 import { sql as m002 } from './002_harness';
 import { sql as m003 } from './003_turn';
+import { sql as m004 } from './004_project';
 
 export interface Migration {
   version: number;
@@ -22,6 +23,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: 'init', sql: m001 },
   { version: 2, name: 'harness', sql: m002 },
   { version: 3, name: 'turn', sql: m003 },
+  { version: 4, name: 'project', sql: m004 },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

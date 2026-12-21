@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Machine-wide hub — every project, joined by default
-status: draft
+status: active
 created: 2026-12-21
 updated: 2026-12-21
 scope: [core, db, agents, claims, messages, mcp, cli, install, adapters, claude-code]
@@ -10,9 +10,9 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 # Plan: Machine-wide hub — every project, joined by default
 
-> ## 📝 DRAFT
+> ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all); ready for coding (see Review notes).
+> reviewers in all). Phase 0 done 2026-12-21; next: P1, P3 and R1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -113,7 +113,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
   (`AGENT_HUB_RETENTION_DAYS`). Bounds the rows `claude -p` runs leave behind.
 - **Pruning runs on the MCP server's heartbeat timer only** (never a tool call, never a
   hook, never the CLI), at most once per hour per hub, throttled by a guarded update of
-  `hub_meta.last_prune_at` (INTEGER, seeded by migration 004; the guard also fires when
+  `meta.last_prune_at` (INTEGER, seeded by migration 004; the guard also fires when
   the stored time is in the future, after a clock change). Each tick reads the value
   first and writes only when due, so idle servers take no write lock. Each transaction selects and
   deletes its candidates itself (no list carried across transactions), stops after
@@ -141,7 +141,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & storage | F0–F2 | `[ ]` |
+| 0 | Probe & storage | F0–F2 | `[x]` |
 | 1 | Project scoping | P1–P4 | `[ ]` |
 | 2 | Retention | R1 | `[ ]` |
 | 3 | Joined by default | J1, S1, S2 | `[ ]` |
@@ -180,7 +180,7 @@ agents.project    TEXT NULL     normalised git common dir; NULL = no readable re
 agents.name_auto  INTEGER NULL   1 = a default name the hub chose; NULL = explicit
 claims.project    TEXT NULL     the holder's project for file/dir/symbol claims (code
                                 refuses one without it); NULL for resource claims
-hub_meta (key TEXT, value INTEGER NOT NULL, CONSTRAINT hub_meta_pk PRIMARY KEY (key))
+meta (key TEXT, value INTEGER NOT NULL, CONSTRAINT meta_pk PRIMARY KEY (key))
                                 STRICT; row last_prune_at = 0
 indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (created_at)
 ```
@@ -196,7 +196,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 
 ## Phase 0 — Probe & storage
 
-### `[ ]` F0 — Probe what Claude Code accepts
+### `[x]` F0 — Probe what Claude Code accepts
 - **Depends on:** —
 - **Files:** this plan (findings); `src/adapters/claude/fixtures/2.1.353/` if a payload is
   recorded; if the timeout is raised: `src/adapters/claude/events/doorbell.ts`
@@ -209,9 +209,31 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   sleep 3000 s): woke or not; if it woke, raise `DOORBELL_TIMEOUT_S` to 3600.
 - **Acceptance:** each result in Notes with version and date; if raised, the doorbell
   tests pass with the new lifetime.
-- **Notes:** (3) in progress: the probe hook outlived 1200 s (1350 s at 18:19Z).
+- **Notes:** (3) ✅ woke, 2.1.353, 2026-12-21: an async + asyncRewake Stop hook with
+  `timeout: 3600` started 17:57:11Z, slept 3000 s and exited 2 at 18:47:11Z; 80 ms later
+  the idle session got the stderr text as a "Stop hook feedback" task notification, and
+  its continuation Stop hook started at once (`stop_hook_active: true`). So the timeout
+  above 1200 s is honoured. Done: `DOORBELL_TIMEOUT_S` = 3600 (lifetime 3540 s); the
+  adapter doc and design.md say ~59 minutes.
+  (1) ✅ 2.1.353, 2026-12-21, headless (`claude -p`, `--permission-mode default`,
+  isolated `--settings` / `--mcp-config`, user settings untouched): with no rule
+  `hub_status` is refused (`permission_denials`); `mcp__agent-hub` and
+  `mcp__agent-hub__*` both let it run. S2 writes `mcp__agent-hub`. A project-scope
+  `deny` of one tool beats an allow in the `--settings` flag scope (which outranks
+  user scope): the tool is removed from the session, not just refused. So a repo can
+  still opt out of a hub tool after a user-scope allow.
+  (2) ✅ same run style, in a folder outside any repo, hooks from `--settings`:
+  SessionStart, UserPromptSubmit, PreToolUse and Stop all ran; payload `cwd` = the
+  folder; `CLAUDE_PID` set. (An interactive session there shows the folder-trust prompt
+  first; hooks run after it.)
+  (4, added) Codex 0.179.0, Windows sandbox `elevated`, `codex exec -s workspace-write`:
+  the MCP server is **not** sandboxed (it created `hub.db` under `%LOCALAPPDATA%` and
+  registered as kind `codex`), so the machine location works for Codex's MCP server.
+  Its shell tool **is**: writing under `%LOCALAPPDATA%` failed with EPERM, so `hub`
+  commands run from a sandboxed Codex shell can't open the machine file (phase-3
+  adapter: use MCP tools there, or `AGENT_HUB_DB`). Codex hooks not probed.
 
-### `[ ]` F1 — Machine-wide location, project identity, test scaffolding
+### `[x]` F1 — Machine-wide location, project identity, test scaffolding
 - **Depends on:** —
 - **Files:** `src/core/location.ts` (+test), `src/core/project.ts` (new: `projectOf`,
   `sameProject`, display name, slug; +test), `src/core/schemas/` (`ProjectId`),
@@ -241,20 +263,39 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   returns the error; three processes opening a missing file at once all succeed;
   `hub status` in a temp repo holding a leftover `agent-hub.db` names it; a hook outside
   a repo reaches its handler (no `noHub`). Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-21. Differences from the plan:
+  - The setup file is `vitest.setup.ts` at the root (beside `vitest.config.ts`), not
+    under `src/` (the layering guard knows no layer for it). It also replaces
+    `os.homedir`: tests run in worker threads, whose `process.env` is a private copy
+    that libuv's homedir never sees. The guard caught exactly that on the first run.
+  - The project has its own port, `findProject` (default `projectOf`, the walk);
+    `gitDirs()` keeps the git fallback for install and the edit gate. Memoised per
+    context, which is one per process.
+  - `openForHook` throws HUB_UNAVAILABLE `{ why: 'schema', found, known }` on another
+    schema version instead of returning null, so SessionStart can name both versions;
+    a missing file is still null. `noHub` is now `'missing' | 'schema'`.
+  - The concurrency test bundles a child entry with esbuild; the layering guard now lets
+    test files import esbuild.
+  - `testHubContext` gained `cwd`; seeds got `project` in F2 (the column is F2's).
+  - Docs touched now (they would be wrong otherwise): datatypes catalogue
+    (`ProjectId`), the env var table, the testing notes, the doorbell timeout. The rest
+    waits for D1. `hub status` here found a real leftover:
+    `D:\dev\agent-hub\.git\agent-hub.db`.
 
-### `[ ]` F2 — Migration 004
+### `[x]` F2 — Migration 004
 - **Depends on:** F1
 - **Files:** `src/core/db/migrations/004_project.ts`, `migrations/index.ts`,
   `migration004.test.ts`, `migration003.test.ts` (run `migrate(db, MIGRATIONS.slice(0, 3))`),
   `migrations.test.ts` (if it pins the count), `src/core/db/rows.ts`
-- **Steps:** add the columns, `hub_meta` with its seeded row, and the indexes in Target
+- **Steps:** add the columns, `meta` with its seeded row, and the indexes in Target
   architecture; names per the migrations rules.
 - **Acceptance:** v3 → v4 keeps rows (`AGENT_HUB_DB` can point at an old file); frozen v3
   statements (inserts without the new columns) still run on v4; a v3 build on a v4 file
   gets SCHEMA_TOO_NEW; `last_prune_at` exists with value 0; every new column is
   nullable without a default. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-21. The table is `meta`, not `hub_meta`: the tool-name guard
+  reads any `hub_<word>` as a tool name, so the plan text was renamed throughout. Row
+  decoders carry `project` (agents, claims) and `name_auto` (`SqliteBool`, nullable).
 
 ---
 
@@ -461,7 +502,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   swept auto-named session collided with a reused name → names ended < 3 min ago are
   skipped, revive re-picks; (2) blocker: "auto names never inherit" had no data →
   `agents.name_auto`; (3) blocker: `claims.project NOT NULL` impossible as an added
-  column → nullable, code refuses new rows without it; (4) blocker: `hub_meta.value`
+  column → nullable, code refuses new rows without it; (4) blocker: `meta.value`
   would compare text in a STRICT table → INTEGER, row seeded by 004; (5) blocker: no test
   could place agents in two projects → F1 extends `testContext` and `testSeed`; (6)
   blocker: "parallel" tasks shared `register.ts`, `session.ts`, docs → P2 → P4 → J1 in

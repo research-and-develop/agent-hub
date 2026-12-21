@@ -35,7 +35,7 @@ describe('v2 → v3', () => {
     db.prepare('UPDATE agents SET harness = ?, harness_pid = ?, nudged_upto = ? WHERE session_id = ?').run('claude-code', 77, 3, a);
     seedMessage(db, a, b, { kind: 'question' });
     const before = db.prepare(`SELECT ${V2_AGENT_COLUMNS} FROM agents ORDER BY rowid`).all();
-    expect(migrate(db)).toBe(3);
+    expect(migrate(db, MIGRATIONS.slice(0, 3))).toBe(3);
     expect(db.prepare(`SELECT ${V2_AGENT_COLUMNS} FROM agents ORDER BY rowid`).all()).toEqual(before);
     expect(db.prepare('SELECT turn_id, stop_held_turn FROM agents WHERE session_id = ?').get(a)).toEqual({
       turn_id: null,

@@ -39,8 +39,8 @@ import { claudeCapability } from '../capabilities';
 import type { StopPayload } from '../payloads';
 import type { ClaudeHookCall } from './index';
 
-/** The hook's `timeout` (seconds): the largest verified (F0 step 2). */
-export const DOORBELL_TIMEOUT_S = 1200;
+/** The hook's `timeout` (seconds): verified 2026-12-21 on 2.1.353 (a 3000 s sleep still woke the session). */
+export const DOORBELL_TIMEOUT_S = 3600;
 
 export interface DoorbellOptions {
   clock: PollClock;

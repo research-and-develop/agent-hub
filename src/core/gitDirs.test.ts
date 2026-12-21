@@ -158,12 +158,13 @@ describe('normalizeFsPath', () => {
 });
 
 describe('the context port', () => {
-  it('location and gitDirs share one lookup', () => {
+  it('gitDirs looks up once; the location never asks git dirs (the file is machine-wide)', () => {
     const finder = vi.fn(locateGitDirs);
     const ctx = testHubContext({ env: { AGENT_HUB_DB: '', ...env }, findGitDirs: finder });
-    const ctxCwd = process.cwd();
-    expect(ctx.location().path).toBe(path.join(locateGitDirs(ctxCwd, {}).commonDir, 'agent-hub.db'));
-    expect(ctx.gitDirs().worktree).toBe(locateGitDirs(ctxCwd, {}).worktree);
+    expect(ctx.location().source).toBe('machine');
+    expect(finder).not.toHaveBeenCalled();
+    expect(ctx.gitDirs().worktree).toBe(locateGitDirs(process.cwd(), {}).worktree);
+    ctx.gitDirs();
     expect(finder).toHaveBeenCalledTimes(1);
   });
 });

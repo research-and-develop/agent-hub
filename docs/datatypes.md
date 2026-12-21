@@ -44,6 +44,7 @@ it gets one wrong.
 | `BranchName` | string | | `git check-ref-format --branch` rules, checked without spawning git |
 | `RepoPath` | `src\lib\x.ts`, `./src/x.ts/` | `src/lib/x.ts` | repo-relative; no `..`; **Windows-strict even on POSIX**: no `<>:"\|?*`, no segment ending in `.`/space, no `CON`/`NUL`/`COM1`… |
 | `AbsolutePath` | `C:\work\repo`, `/home/dev/repo` | as given | absolute (win32 or POSIX), no NUL; a harness's cwd. Compare through `normalizeFsPath` |
+| `ProjectId` | `D:\Dev\Repo\.git` | `d:\dev\repo\.git` (case folded on Windows only) | a repo's normalised common git dir, found by `projectOf` (`core/project.ts`) from the walk; null = no readable repo, and `sameProject(null, x)` is false |
 | `SymbolName` | `buildSplitOrigin`, `HubError.constructor` | | identifier or dotted member path |
 | `ResourceKind` | enum | | `db` `port` `process` `migration` `external` `other` |
 | `ClaimTarget` | (object) | `{kind:'file'\|'dir', path}` · `{kind:'symbol', path, symbol}` · `{kind:'resource', resource, name}` | a port must be 1–65535 |

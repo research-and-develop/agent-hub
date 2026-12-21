@@ -17,8 +17,10 @@ export interface ClaudeHookCall<P extends ClaudePayload = ClaudePayload> {
   payload: P;
   /** null: no usable hub here; `noHub` says why. */
   ctx: HubContext | null;
-  /** `missing`: a repo whose hub file doesn't exist yet (or has another schema version); `not-a-repo`: no repo here at all. */
-  noHub: 'missing' | 'not-a-repo' | null;
+  /** `missing`: no hub file yet (or an unreadable one); `schema`: the file is at another schema version than this build. */
+  noHub: 'missing' | 'schema' | null;
+  /** With `noHub: 'schema'`: the file's version and this build's. */
+  schema?: { found: number; known: number };
   /** The hook process's environment (AGENT_HUB_NAME, CLAUDE_PID). */
   env: NodeJS.ProcessEnv;
   /** The session this Claude process belongs to, if registered (`live` or `sleeping`). */

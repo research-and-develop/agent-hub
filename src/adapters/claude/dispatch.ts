@@ -7,8 +7,10 @@
  * to H3's `stop` (which would spend the turn-end hold in a process whose
  * output nobody reads); it keeps the hub context open until it is done.
  */
+import { z } from 'zod';
+
 import { noteHookRan } from '../../core/agents/delivery';
-import { findSessionByHarness, type HarnessSession } from '../../core/agents/harness';
+import { findSessionByHarness } from '../../core/agents/harness';
 import type { HubContext } from '../../core/context';
 import { isHubError } from '../../core/errors';
 import type { Pid } from '../../core/schemas';
@@ -19,15 +21,21 @@ import { doorbell } from './events/doorbell';
 import { claudeHarnessPid } from './harnessPid';
 import { CLAUDE_EVENTS, ClaudePayload, isClaudeEvent } from './payloads';
 
+/** What `openForHook` reports when the hub is at another schema version. */
+const SchemaMismatch = z.object({ why: z.literal('schema'), found: z.int().nonnegative(), known: z.int().positive() });
+
+type LookUp = Pick<ClaudeHookCall, 'noHub' | 'schema' | 'session'>;
+
 /** The session, or null; `noHub` says why there is no usable hub at all. */
-function lookUp(ctx: HubContext, harnessPid: Pid | null): { noHub: ClaudeHookCall['noHub']; session: HarnessSession | null } {
+function lookUp(ctx: HubContext, harnessPid: Pid | null): LookUp {
   try {
     ctx.db();
     return { noHub: null, session: harnessPid === null ? null : findSessionByHarness(ctx, 'claude-code', harnessPid) };
   } catch (e) {
-    if (isHubError(e) && e.code === 'HUB_UNAVAILABLE') return { noHub: 'missing', session: null };
-    if (isHubError(e) && e.code === 'NOT_A_GIT_REPO') return { noHub: 'not-a-repo', session: null };
-    throw e;
+    if (!isHubError(e) || e.code !== 'HUB_UNAVAILABLE') throw e;
+    const mismatch = SchemaMismatch.safeParse(e.details);
+    if (mismatch.success) return { noHub: 'schema', schema: { found: mismatch.data.found, known: mismatch.data.known }, session: null };
+    return { noHub: 'missing', session: null };
   }
 }
 
@@ -43,7 +51,7 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
   const ctx = deps.openContext(payload.cwd);
   let closeHere = true;
   try {
-    const { noHub, session } = lookUp(ctx, harnessPid);
+    const { noHub, schema, session } = lookUp(ctx, harnessPid);
     if (session) {
       try {
         noteHookRan(ctx, session.agent.session_id, claudeCapability(session.agent.harness_version));
@@ -51,7 +59,7 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
         deps.log.debug('could not record the hook run; next time', { error: e instanceof Error ? e.message : String(e) });
       }
     }
-    const call: ClaudeHookCall = { payload, ctx: noHub ? null : ctx, noHub, env: deps.env, session, harnessPid };
+    const call: ClaudeHookCall = { payload, ctx: noHub ? null : ctx, noHub, ...(schema ? { schema } : {}), env: deps.env, session, harnessPid };
     if (event === 'doorbell' && payload.hook_event_name === 'Stop') {
       closeHere = false;
       return doorbell({ ...call, payload }).finally(() => ctx.close());

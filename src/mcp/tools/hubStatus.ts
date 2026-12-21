@@ -9,7 +9,7 @@ export const hubStatus = defineTool({
   name: TOOL.status,
   title: 'Hub status',
   description:
-    'Show where this repo\'s agent hub lives and how busy it is: live agents, active claims, unread messages. Call it to check the hub is reachable before coordinating with other agents.',
+    'Show where this machine\'s agent hub lives and how busy it is: live agents, active claims, unread messages. Call it to check the hub is reachable before coordinating with other agents.',
   input: z.object({}),
   run(_args, ctx) {
     const location = ctx.location();
