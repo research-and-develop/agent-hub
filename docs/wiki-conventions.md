@@ -1,7 +1,7 @@
 ---
 type: reference
 title: Documentation wiki — conventions
-updated: 2026-12-17
+updated: 2026-12-21
 scope: [docs, skills]
 related: []
 ---
@@ -26,16 +26,18 @@ restates their rules.
 
 | Type | Purpose | Lives in | Filename |
 | --- | --- | --- | --- |
-| **plan** | Forward-looking, task-tracked implementation plan | `docs/plans/YYYYMM/` | `plan_YYYYMM_<slug>.md` |
-| **audit** | Point-in-time review; findings tracked to resolution | `docs/audits/YYYYMM/` | `audit_YYYYMMDD_<slug>.md` |
+| **plan** | Forward-looking, task-tracked implementation plan | `docs/plans/YYYYMM/` | `plan-YYYYMMDD-<slug>.md` |
+| **audit** | Point-in-time review; findings tracked to resolution | `docs/audits/YYYYMM/` | `audit-YYYYMMDD-<slug>.md` |
 | **reference** | Evergreen "how it works now" | `docs/` (flat) | `<topic>.md` |
 
 An audit surfaces issues → a plan fixes them (`related:` links them) → a
 reference doc keeps the durable knowledge. A plan is transient and is never
 the documentation.
 
-- Audits are filed by the **month** of their date (`20261217` →
-  `audits/202612/`). `<slug>` is short lowercase snake_case. The date is
+- **Every filename under `docs/` is lowercase kebab-case** (`claude-code-adapter.md`,
+  `plan-20261217-claude-code-adapter.md`); skill names are kebab-case too.
+- Plans and audits are filed by the **month** of their date (`20261217` →
+  `audits/202612/`). `<slug>` is short lowercase kebab-case. The date is
   repeated in the filename so a pasted path describes itself.
 - **The filename without `.md` is the artifact's id.** `related:` lists ids,
   never paths.

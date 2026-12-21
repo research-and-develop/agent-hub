@@ -3,7 +3,7 @@ type: reference
 title: Claude Code adapter
 updated: 2026-12-21
 scope: [adapters, claude-code, hooks, delivery, cli, install]
-related: [plan_202612_claude_code_adapter]
+related: [plan-20261217-claude-code-adapter]
 ---
 
 # Claude Code adapter
@@ -16,7 +16,7 @@ a question waits on it, wake it when it is idle, and deny edits to files that
 another live agent has claimed. Why the hub has delivery levels at all is in
 [design.md](design.md#delivery-levels). The build history and the evidence for
 each measured fact are in the
-[plan](plans/202612/plan_202612_claude_code_adapter.md).
+[plan](plans/202612/plan-20261217-claude-code-adapter.md).
 
 ## How it works
 

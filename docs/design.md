@@ -121,7 +121,7 @@ and the hook hits its timeout). Not built: asking the agent at turn end to
 start `hub wait` in the background (verified to work 2026-10-02, but it
 costs the agent a tool call and depends on it complying). An async hook doesn't block the
 turn end and needs nothing from the agent. Details:
-[`claude_code_adapter.md`](claude_code_adapter.md#the-doorbell).
+[`claude-code-adapter.md`](claude-code-adapter.md#the-doorbell).
 
 **Wake guardrails:** only questions wake an agent (notices wait until it's
 next active), wakes are limited per sender per hour, and permissions don't
@@ -177,7 +177,7 @@ claimed, so ask, don't fix").
    the in-turn digest (PostToolUse, UserPromptSubmit), the turn-end hold
    (Stop), the edit gate (PreToolUse on Edit/Write), and the doorbell (an
    async Stop hook). How it works:
-   [`claude_code_adapter.md`](claude_code_adapter.md). The first idle-wake
+   [`claude-code-adapter.md`](claude-code-adapter.md). The first idle-wake
    test passed 2026-10-02: a background waiter, a session idle for 10
    minutes, a new turn within about 12 s. Lesson: Windows PowerShell
    `Out-File` writes UTF-16LE, so adapters must detect the BOM, never assume

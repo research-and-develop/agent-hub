@@ -16,7 +16,7 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
    server and the CLI.
 
 `claude/` is the first adapter; how it works is in
-[`docs/claude_code_adapter.md`](../../docs/claude_code_adapter.md). Its files:
+[`docs/claude-code-adapter.md`](../../docs/claude-code-adapter.md). Its files:
 its pid rule (`harnessPid.ts`), capability table (`capabilities.ts`), payload
 schemas (`payloads.ts`), output builders and framing (`output.ts`), and the
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`

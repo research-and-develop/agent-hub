@@ -33,7 +33,7 @@ covers one piece of the roadmap in
 - **Light** (`templates/plan-light.md`): one focused change, one agent.
   **Heavy** (`templates/plan-heavy.md`): phases, parallel agents,
   dependencies, days or weeks. Unsure? Light; promote it later.
-- **Path:** `docs/plans/YYYYMM/plan_YYYYMM_<slug>.md` (today's month).
+- **Path:** `docs/plans/YYYYMM/plan-YYYYMMDD-<slug>.md` (today's date; the folder is its month).
   Frontmatter: `status: draft`, `created`/`updated` today, `related` as ids.
 - **Link, don't restate** anything `AGENTS.md` or its "Read before you act"
   docs cover. The plan holds only what is unique to this work.

@@ -56,7 +56,7 @@ node dist/hub.js status          # from inside any git repo
 **Claude Code:** from inside the repo the agents work in, run
 `node D:/path/to/agent-hub/dist/hub.js install claude`, then restart the
 sessions. It registers the MCP server and the hooks (default scope `local`,
-this machine only); see [`docs/claude_code_adapter.md`](docs/claude_code_adapter.md).
+this machine only); see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
 After upgrading the hub, run `hub status` (migrates the DB) and
 `hub install claude` again.
 
@@ -80,4 +80,4 @@ else: no daemon, no native modules, no Docker.
 - [`AGENTS.md`](AGENTS.md): how to work in this codebase (rules, commands, conventions)
 - [`docs/design.md`](docs/design.md): what the hub is for, its design and the phase plan
 - [`docs/datatypes.md`](docs/datatypes.md): every datatype, its wire form and its rules
-- [`docs/claude_code_adapter.md`](docs/claude_code_adapter.md): the Claude Code hooks, install and doorbell
+- [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md): the Claude Code hooks, install and doorbell

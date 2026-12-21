@@ -5,7 +5,7 @@ status: complete
 created: 2026-12-17
 updated: 2026-12-21
 scope: [adapters, claude-code, hooks, delivery, cli, install]
-related: [claude_code_adapter]
+related: [claude-code-adapter]
 ---
 
 # Plan: Claude Code adapter (design.md phase 2)
@@ -16,7 +16,7 @@ related: [claude_code_adapter]
 > SessionStart register nudge and re-orientation; in-turn digest; turn-end hold once per
 > question set; edit gate on claimed files; the doorbell (async Stop hook) waking idle
 > sessions; migrations 002 and 003; tool names `hub_`-prefixed. Open: a doorbell
-> timeout above 1200 s (Risk register). Reference: `docs/claude_code_adapter.md`.
+> timeout above 1200 s (Risk register). Reference: `docs/claude-code-adapter.md`.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -918,14 +918,14 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ### `[x]` D1 — Documentation
 - **Depends on:** V1
-- **Files:** `docs/claude_code_adapter.md` (new, `wiki-doc`); `docs/design.md`
+- **Files:** `docs/claude-code-adapter.md` (new, `wiki-doc`); `docs/design.md`
   (phase 2 done, decisions, doorbell rationale vs the rejected blocking Stop hook,
   latency figures); `docs/development.md` (hooks section, ~30 ms figure, restart MCP
   servers after a schema change); `src/adapters/README.md`; `README.md`; `AGENTS.md`
   (adapters "none yet", layering text, Read-before-act row); `src/cli/main.ts` comment.
 - **Acceptance:** links resolve; `related:` both ways.
 - **Notes:** Done 2026-12-21, before V1 at the user's request (the plan had D1 after V1).
-  `docs/claude_code_adapter.md` (new): install and scopes, hook table, session lookup,
+  `docs/claude-code-adapter.md` (new): install and scopes, hook table, session lookup,
   delivery level, each hook, the doorbell step by step, invariants, gotchas (upgrade
   steps, ~19 min lifetime, `/clear`, Bash bypasses the gate), code map. design.md:
   phase 2 built (V1 pending), Claude Code idle-wake row, doorbell shape, path B "not
@@ -1080,5 +1080,5 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 - [x] All tasks `[x]`; V1 recorded.
 - [x] Bench recorded (A1); structural gates green.
-- [x] `docs/claude_code_adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
+- [x] `docs/claude-code-adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
 - [x] `npm run ts-check` and `npm test` green.

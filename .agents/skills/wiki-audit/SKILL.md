@@ -71,7 +71,7 @@ with a shared root cause under "Systemic patterns".
 
 ## Step 4 — Write the report
 
-- **Path:** `docs/audits/YYYYMM/audit_YYYYMMDD_<slug>.md`.
+- **Path:** `docs/audits/YYYYMM/audit-YYYYMMDD-<slug>.md`.
 - Frontmatter: `type: audit`, `title`, `status: open`, `created`/`updated` =
   today, `scope`, `related` (the plan that fixes it, if any).
 - Follow the template: header, severity meaning, **"Verified working (no
