@@ -40,6 +40,7 @@ related: []
   its own overlapping claim lets the edit through. No human prompt.
 - **Registration: nudge at start.** `SessionStart` tells an unregistered agent to
   register (name + one-line task) before editing. `AGENT_HUB_NAME` auto-registers.
+  (Tool names: `hub_` prefix since 2026-12-21; hook text names them via `TOOL`.)
 - **Install: all three scopes, decided later.** `hub install claude --scope
   local|user|project`, default `local`. Re-running with another scope moves it;
   `hub uninstall claude` removes it everywhere.
@@ -448,9 +449,9 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 ### `[ ]` H1 — SessionStart: nudge or re-orient
 - **Depends on:** A1
 - **Files:** `src/adapters/claude/events/sessionStart.ts`, tests
-- **Steps:** no session → who is live here, and "register (name + one-line task)
+- **Steps:** no session → who is live here, and "`hub_register` (name + one-line task)
   before editing" (with `AGENT_HUB_NAME` set: "agent-hub should register you as
-  `<name>`; call register with your task, which also fixes a name conflict"). The
+  `<name>`; call `hub_register` with your task, which also fixes a name conflict"). The
   hook may run before the MCP server is up, so it never claims you are registered.
   Session found and `source` ∈ clear/compact/resume → "you are `<name>` (task),
   holding `<claims>` (up to 5, then "+N more"); inbox `<summary>`", and rewind `nudged_upto`.
@@ -469,7 +470,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Acceptance:** each message injected exactly once across two concurrent hooks
   (`sharedHub()`, two connections, one session); nothing new → no transaction (exec
   spy); framing table-tested. A digest lost to a hook crash after the advance is
-  accepted; the MCP unread nudge and `inbox` still show it.
+  accepted; the MCP unread nudge and `hub_inbox` still show it.
 - **Notes:**
 
 ### `[ ]` H3 — Turn-end (Stop)
@@ -477,7 +478,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Files:** `src/adapters/claude/events/stop.ts`, tests
 - **Steps:** questions waiting on this agent (open, unexpired, live sender) with
   rowid > `stop_held_upto` → guarded advance, then block with a reason listing them:
-  "answer with reply, or reply that you can't, before stopping". `stop_hook_active` →
+  "answer with `hub_reply`, or reply that you can't, before stopping". `stop_hook_active` →
   allow.
 - **Acceptance:** holds once per new question set, never again for the same questions
   on later turns; expired, gone-sender and notice messages never hold.
@@ -521,7 +522,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   8. Waiter writes survive `SQLITE_BUSY` (log, retry next beat); path A exits 2 only
      when woken, 0 otherwise.
   9. `delivery` goes through the F4 helper (idle-wake only while a waiter is live).
-  10. A burned wake loses only the wake: H2, H3 and `inbox` still show the question.
+  10. A burned wake loses only the wake: H2, H3 and `hub_inbox` still show the question.
 - **Acceptance:** one `sharedHub()` test per requirement; the design note and its
   attack pass recorded in Notes before code.
 - **Notes:**

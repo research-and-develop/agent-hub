@@ -21,6 +21,7 @@ import {
 import { requireSession } from '../session';
 import { targetsOverlap } from './overlap';
 import { activeClaims, ownerView, type OwnerView } from './queries';
+import { TOOL } from '../toolNames';
 
 export interface ClaimResult {
   claim: string;
@@ -34,7 +35,7 @@ export interface ClaimResult {
 
 function conflictMessage(key: string, owners: OwnerView[]): string {
   const list = owners.map((o) => `${o.agent} holds ${o.claim} ("${o.reason}", expires ${o.expires})`).join('; ');
-  return `${key} overlaps another agent's claim: ${list}. Ask them first (send/ask), or pass allowOverlap: true if your change is independent of theirs.`;
+  return `${key} overlaps another agent's claim: ${list}. Ask them first (${TOOL.send}/${TOOL.ask}), or pass allowOverlap: true if your change is independent of theirs.`;
 }
 
 export function claimTarget(ctx: HubContext, input: ClaimInput): ClaimResult {

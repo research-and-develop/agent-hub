@@ -10,6 +10,7 @@ import { waitForWake } from '../../core/messages/wake';
 import { AgentName, DEFAULT_WAIT_TIMEOUT_MS, WaitPoll, WaitTimeout, parseOrThrow } from '../../core/schemas';
 import { HubError } from '../../core/errors';
 import type { CliCommand } from '../command';
+import { TOOL } from '../../core/toolNames';
 
 export const EXIT_TIMEOUT = 3;
 export const EXIT_ENDED = 4;
@@ -47,7 +48,7 @@ export const wait: CliCommand = {
       for (const m of outcome.messages) {
         io.out(`- from ${m.from} (${m.sent}${m.about ? `, about ${m.about}` : ''}): ${m.subject}  [${m.id}]`);
       }
-      io.out(`Call the agent-hub inbox tool, answer with reply, then run "hub wait --agent ${name}" in the background again before going idle.`);
+      io.out(`Call ${TOOL.inbox}, answer with ${TOOL.reply}, then run "hub wait --agent ${name}" in the background again before going idle.`);
       return 0;
     } finally {
       process.off('SIGINT', onSignal);

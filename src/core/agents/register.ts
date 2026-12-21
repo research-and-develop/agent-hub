@@ -22,6 +22,7 @@ import { rewindCursors, seqBefore } from '../messages/cursors';
 import { takeHarnessPid } from './harness';
 import { sweepDeadSessions } from './liveness';
 import { findLiveByName, getAgent } from './queries';
+import { TOOL } from '../toolNames';
 
 export interface RegisterResult {
   agent: AgentRow;
@@ -118,7 +119,7 @@ function inheritQuestions(ctx: HubContext, id: SessionId, name: AgentName): numb
 }
 
 /** The task recorded when AGENT_HUB_NAME auto-registers before `register` was called. */
-export const AUTO_TASK = TaskSummary.parse('(no task given yet — call register to describe it)');
+export const AUTO_TASK = TaskSummary.parse(`(no task given yet — call ${TOOL.register} to describe it)`);
 
 export function autoRegister(ctx: HubContext, name: AgentName): RegisterResult {
   return registerAgent(ctx, { name, task: AUTO_TASK });

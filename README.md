@@ -8,7 +8,7 @@ runs in.
 
 **Status: phase 1 (core) done.** Registry with liveness, messages
 (questions/notices, threads, staleness labels, newer-replaces-older), claims
-on files / directories / symbols / resources, `who_owns`, `check_conflicts`,
+on files / directories / symbols / resources, `hub_who_owns`, `hub_check_conflicts`,
 and the `hub wait` doorbell. Harness adapters (hooks) are next; see
 [`docs/design.md`](docs/design.md).
 
@@ -16,17 +16,19 @@ and the `hub wait` doorbell. Harness adapters (hooks) are next; see
 
 | Tool | Use it to |
 | --- | --- |
-| `register` | join under a name (your session name) with a one-line task — first |
-| `list_agents` | see who is live, on what, holding which claims |
-| `who_owns` | find who to ask before touching something you didn't do |
-| `check_conflicts` | check targets before starting work |
-| `claim` / `release` | declare / end what you're working on (`src/a.ts`, `src/lib/`, `src/a.ts#fn`, `res:db/table`) |
-| `send` / `ask` | message another agent; `ask` blocks briefly for the answer |
-| `reply` / `withdraw` | answer a message / take back your own question |
-| `inbox` / `read_messages` | digest of what's for you / full text |
+| `hub_register` | join under a name (your session name) with a one-line task — first |
+| `hub_list_agents` | see who is live, on what, holding which claims |
+| `hub_who_owns` | find who to ask before touching something you didn't do |
+| `hub_check_conflicts` | check targets before starting work |
+| `hub_claim` / `hub_release` | declare / end what you're working on (`src/a.ts`, `src/lib/`, `src/a.ts#fn`, `res:db/table`) |
+| `hub_send` / `hub_ask` | message another agent; `hub_ask` blocks briefly for the answer |
+| `hub_reply` / `hub_withdraw` | answer a message / take back your own question |
+| `hub_inbox` / `hub_read_messages` | digest of what's for you / full text |
 | `hub_status` | is the hub reachable, where is it |
 
-Every tool result carries a one-line nudge while you have unread messages.
+Every tool name carries the `hub_` prefix, so it can't be confused with another
+server's `reply` or `inbox`. Every tool result carries a one-line nudge while
+you have unread messages.
 
 ### CLI
 

@@ -37,25 +37,25 @@ describe('two agents through MCP', () => {
     const api = await connect(apiCtx, 'claude-code');
     const fix = await connect(fixCtx, 'codex-mcp-client');
 
-    expect((await api.call('claim', { target: 'src/a.ts', reason: 'x' })).data).toMatch(/^NOT_REGISTERED/);
-    expect((await api.call('register', { name: 'public-api', task: 'splitting listForApiFeed.ts' })).data).toMatchObject({ kind: 'claude-code' });
-    expect((await fix.call('register', { name: 'receivable-fix', task: 'fixing receivables' })).data).toMatchObject({ kind: 'codex' });
+    expect((await api.call('hub_claim', { target: 'src/a.ts', reason: 'x' })).data).toMatch(/^NOT_REGISTERED/);
+    expect((await api.call('hub_register', { name: 'public-api', task: 'splitting listForApiFeed.ts' })).data).toMatchObject({ kind: 'claude-code' });
+    expect((await fix.call('hub_register', { name: 'receivable-fix', task: 'fixing receivables' })).data).toMatchObject({ kind: 'codex' });
 
-    await api.call('claim', { target: 'res:db/sales_estimate_import_items', reason: 'long split_edges transaction' });
-    const owners = await fix.call('who_owns', { target: 'res:db/sales_estimate_import_items' });
+    await api.call('hub_claim', { target: 'res:db/sales_estimate_import_items', reason: 'long split_edges transaction' });
+    const owners = await fix.call('hub_who_owns', { target: 'res:db/sales_estimate_import_items' });
     expect(owners.data.owners.map((o: { agent: string }) => o.agent)).toEqual(['public-api']);
 
-    const asking = fix.call('ask', { to: 'public-api', body: 'Is the split_edges lock yours? Expected to hold for minutes?', about: 'res:db/sales_estimate_import_items', block: '5s' });
+    const asking = fix.call('hub_ask', { to: 'public-api', body: 'Is the split_edges lock yours? Expected to hold for minutes?', about: 'res:db/sales_estimate_import_items', block: '5s' });
     // public-api is mid-turn: its next hub call carries the nudge.
     let nudge: string | null = null;
     for (let i = 0; i < 50 && !nudge; i++) {
       await new Promise((r) => setTimeout(r, 20));
-      nudge = (await api.call('list_agents')).nudge;
+      nudge = (await api.call('hub_list_agents')).nudge;
     }
     expect(nudge).toContain('1 question waiting on you');
-    const digest = (await api.call('inbox')).data;
+    const digest = (await api.call('hub_inbox')).data;
     expect(digest.messages[0]).toMatchObject({ from: 'receivable-fix', state: 'live', waitingOnYou: true, about: 'res:db/sales_estimate_import_items' });
-    await api.call('reply', { to: digest.messages[0].id, body: 'Yes, mine — about 3 more minutes. Route around it.' });
+    await api.call('hub_reply', { to: digest.messages[0].id, body: 'Yes, mine — about 3 more minutes. Route around it.' });
 
     const answered = await asking;
     expect(answered.data).toMatchObject({ status: 'answered', reply: { from: 'public-api', body: 'Yes, mine — about 3 more minutes. Route around it.' } });
@@ -64,8 +64,8 @@ describe('two agents through MCP', () => {
   it('validation errors reach the agent as readable INVALID_INPUT text', async () => {
     const ctx = hub.agent();
     const agent = await connect(ctx, 'claude-code');
-    await agent.call('register', { name: 'a', task: 't' });
-    const bad = await agent.call('claim', { target: 'res:db', reason: 'x' });
+    await agent.call('hub_register', { name: 'a', task: 't' });
+    const bad = await agent.call('hub_claim', { target: 'res:db', reason: 'x' });
     expect(bad.isError).toBe(true);
     expect(String(bad.data)).toContain('res:<kind>/<name>');
   });
@@ -74,13 +74,13 @@ describe('two agents through MCP', () => {
     const ctx = hub.agent();
     const runtime = startSessionRuntime(ctx, 60_000);
     const agent = await connect(ctx, 'claude-code');
-    await agent.call('register', { name: 'leaver', task: 't' });
-    await agent.call('claim', { target: 'src/a.ts', reason: 'x' });
+    await agent.call('hub_register', { name: 'leaver', task: 't' });
+    await agent.call('hub_claim', { target: 'src/a.ts', reason: 'x' });
     runtime.stop();
 
     const other = await connect(hub.agent(), 'codex');
-    await other.call('register', { name: 'stayer', task: 't' });
-    expect((await other.call('who_owns', { target: 'src/a.ts' })).data.owners).toEqual([]);
-    expect((await other.call('list_agents')).data.agents.map((a: { name: string }) => a.name)).toEqual(['stayer']);
+    await other.call('hub_register', { name: 'stayer', task: 't' });
+    expect((await other.call('hub_who_owns', { target: 'src/a.ts' })).data.owners).toEqual([]);
+    expect((await other.call('hub_list_agents')).data.agents.map((a: { name: string }) => a.name)).toEqual(['stayer']);
   });
 });

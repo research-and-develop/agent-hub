@@ -46,6 +46,9 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
 - Schemas are advertised with `io: "input"`, draft-07. Guidance goes in
   `.meta({ description, examples })`: it is what an agent reads. Every tool
   input must survive `z.toJSONSchema` (guard: `tools.test.ts`).
+- Tool names are `hub_<name>`, defined once in `TOOL` (`src/core/toolNames.ts`).
+  Any text an agent reads (results, errors, instructions, hook output) names a
+  tool as `${TOOL.x}`, never bare. Guard: `tool-names.test.ts`.
 - Every connected agent pays for the tool list and the server
   `instructions` (`SERVER_INSTRUCTIONS` in `src/mcp/server.ts`) in its
   context. Keep both short; harnesses that load full schemas up front pay

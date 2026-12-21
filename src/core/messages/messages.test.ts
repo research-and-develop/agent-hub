@@ -154,7 +154,7 @@ describe('read_messages', () => {
     const a = agent('a');
     const b = agent('b');
     send(a, { to: 'b', kind: 'question', body: 'line one\nline two' });
-    expect(unreadNudge(b, b.session.id!)).toBe('agent-hub: 1 unread message (1 question waiting on you) — call inbox.');
+    expect(unreadNudge(b, b.session.id!)).toBe('agent-hub: 1 unread message (1 question waiting on you) — call hub_inbox.');
     const { messages } = readMessages(b, ReadMessagesInput.parse({}));
     expect(messages.map((m) => m.body)).toEqual(['line one\nline two']);
     expect(unreadNudge(b, b.session.id!)).toBeNull();

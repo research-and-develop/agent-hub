@@ -154,6 +154,7 @@ claimed, so ask, don't fix").
 1. **Core** ✅ `register` / `list_agents`, `send` / `ask` / `reply` / `withdraw` /
    `inbox` / `read_messages`, `claim` / `release` (file, dir, symbol, resource),
    `who_owns`, `check_conflicts`, liveness, staleness labels, `hub wait`.
+   (Tool names gained the `hub_` prefix on 2026-12-21: `hub_register`, …)
    Verified with real processes on Windows: two `dist/mcp.js` servers over
    stdio, a real `hub wait` (woke 167 ms after the question was sent), and a
    hard-killed server swept at once by the pid check, with its claim released.

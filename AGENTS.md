@@ -3,7 +3,7 @@
 A local coordination hub for coding agents (Claude Code, Codex, OpenCode,
 Gemini CLI, Hermes) working **in the same repository**: a registry of who is
 active, messages between agents, claims on files / symbols / shared
-resources, and `who_owns`. Design, rationale and phase plan:
+resources, and `hub_who_owns`. Design, rationale and phase plan:
 [`docs/design.md`](docs/design.md).
 
 This file holds only what every task needs. The detail is in `docs/`.

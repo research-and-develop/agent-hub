@@ -1,9 +1,10 @@
 import { registerAgent } from '../../core/agents/register';
 import { RegisterInput } from '../../core/schemas';
 import { defineTool } from '../defineTool';
+import { TOOL } from '../../core/toolNames';
 
 export const register = defineTool({
-  name: 'register',
+  name: TOOL.register,
   title: 'Register with the agent hub',
   description:
     "Join the repo's agent hub under a name other agents can address (use your session name) and say in one line what you are working on. Call once at the start, and again whenever your task changes. Everything else in the hub needs it.",
@@ -17,7 +18,7 @@ export const register = defineTool({
       branch: agent.branch,
       renamed,
       inheritedQuestions: inherited,
-      next: 'Before editing a shared area, check_conflicts or claim it. If something you did not do looks wrong, who_owns it and ask.',
+      next: `Before editing a shared area, ${TOOL.checkConflicts} or ${TOOL.claim} it. If something you did not do looks wrong, ${TOOL.whoOwns} it and ${TOOL.ask}.`,
     };
   },
 });

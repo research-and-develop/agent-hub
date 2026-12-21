@@ -14,6 +14,7 @@ import type { SessionId } from '../schemas';
 import { requireSession } from '../session';
 import { inboxRows, markRead, openQuestionsFrom } from './queries';
 import { buildViews, type MessageView } from './views';
+import { TOOL } from '../toolNames';
 
 export interface InboxDigest {
   summary: string;
@@ -65,7 +66,7 @@ export function readInbox(ctx: HubContext): InboxDigest {
       state: mineViews[i]?.state ?? 'live',
     })),
     hint: messages.length
-      ? 'Read full text with read_messages; answer questions with reply (as of the repo NOW — say which commit).'
+      ? `Read full text with ${TOOL.readMessages}; answer questions with ${TOOL.reply} (as of the repo NOW — say which commit).`
       : 'Nothing needs you.',
   };
 }
@@ -86,5 +87,5 @@ export function unreadNudge(ctx: HubContext, me: SessionId): string | null {
   const n = Number(row?.n ?? 0);
   if (n === 0) return null;
   const q = Number(row?.q ?? 0);
-  return `agent-hub: ${plural(n, 'unread message')}${q ? ` (${plural(q, 'question')} waiting on you)` : ''} — call inbox.`;
+  return `agent-hub: ${plural(n, 'unread message')}${q ? ` (${plural(q, 'question')} waiting on you)` : ''} — call ${TOOL.inbox}.`;
 }

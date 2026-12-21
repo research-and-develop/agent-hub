@@ -15,6 +15,7 @@ import { getAgent } from './agents/queries';
 import type { HubContext } from './context';
 import type { AgentRow } from './db/rows';
 import { HubError } from './errors';
+import { TOOL } from './toolNames';
 
 export function requireSession(ctx: HubContext): AgentRow {
   const id = ctx.session.id;
@@ -30,7 +31,7 @@ export function requireSession(ctx: HubContext): AgentRow {
   if (ctx.autoName) return autoRegister(ctx, ctx.autoName).agent;
   throw new HubError(
     'NOT_REGISTERED',
-    'Call the agent-hub "register" tool first, with your name (your session name, e.g. "public-api") and a one-line task.',
+    `Call ${TOOL.register} first, with your name (your session name, e.g. "public-api") and a one-line task.`,
   );
 }
 
