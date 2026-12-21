@@ -1,16 +1,16 @@
 /** End to end through a real MCP client over an in-memory transport. */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { LATEST_SCHEMA_VERSION } from '../core/db/migrate';
 import { testHubContext } from '../core/testContext';
 import { createHubServer, SERVER_INSTRUCTIONS } from './server';
 import { TOOLS } from './tools';
 
-async function connect() {
-  const server = createHubServer(testHubContext());
-  const client = new Client({ name: 'test', version: '0' });
+async function connect(ctx = testHubContext(), clientInfo = { name: 'test', version: '0' }) {
+  const server = createHubServer(ctx);
+  const client = new Client(clientInfo);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
   return client;
@@ -29,5 +29,26 @@ describe('agent-hub MCP server', () => {
     const result = await client.callTool({ name: 'hub_status', arguments: {} });
     const [first] = result.content as { type: string; text: string }[];
     expect(JSON.parse(first?.text ?? '')).toMatchObject({ dbPath: ':memory:', schemaVersion: LATEST_SCHEMA_VERSION, liveAgents: 0 });
+  });
+
+  it('a Claude Code client: AGENT_HUB_NAME registers at the handshake, linked to the Claude process', async () => {
+    const ctx = testHubContext({ ppid: 777, env: { AGENT_HUB_NAME: 'eager' } });
+    await connect(ctx, { name: 'claude-code', version: '2.1.352' });
+    await vi.waitFor(() => expect(ctx.session.id).not.toBeNull());
+    const row = ctx.db().prepare('SELECT name, kind, harness, harness_pid, harness_version FROM agents').get();
+    expect({ ...row }).toEqual({ name: 'eager', kind: 'claude-code', harness: 'claude-code', harness_pid: 777, harness_version: '2.1.352' });
+  });
+
+  it('CLAUDE_PID, when the server has it, wins over the parent pid', async () => {
+    const ctx = testHubContext({ ppid: 777, env: { AGENT_HUB_NAME: 'eager', CLAUDE_PID: '888' } });
+    await connect(ctx, { name: 'claude-code', version: '2.1.352' });
+    await vi.waitFor(() => expect(ctx.session.harness?.pid).toBe(888));
+  });
+
+  it('without AGENT_HUB_NAME the handshake registers nothing', async () => {
+    const ctx = testHubContext({ ppid: 777 });
+    await connect(ctx, { name: 'claude-code', version: '2.1.352' });
+    await vi.waitFor(() => expect(ctx.session.harness).not.toBeNull());
+    expect(ctx.session.id).toBeNull();
   });
 });

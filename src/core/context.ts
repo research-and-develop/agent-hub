@@ -17,18 +17,33 @@ import { createGitPort, type GitPort } from './git';
 import { locateGitDirs, type GitDirFinder, type GitDirs } from './gitDirs';
 import { resolveHubLocation, type HubLocation } from './location';
 import { createLogger, type Logger } from './log';
-import { AgentName, Pid, nowMs, type AgentKind, type EpochMs, type SessionId } from './schemas';
+import { AgentName, Pid, nowMs, type AgentKind, type EpochMs, type HarnessKind, type HarnessVersion, type SessionId } from './schemas';
+
+/** The harness process a session belongs to, learned from the MCP handshake. */
+export interface SessionHarness {
+  kind: HarnessKind;
+  /** The harness's process id by its adapter's rule; null when the adapter has none. */
+  pid: Pid | null;
+  version: HarnessVersion | null;
+}
 
 export interface SessionState {
   id: SessionId | null;
   /** Harness detected from the MCP client's clientInfo, used when register omits `kind`. */
   clientKind: AgentKind | null;
+  /** Set on MCP `initialized` when the client is a known harness. */
+  harness: SessionHarness | null;
+  /** The row holds `harness.pid`. False while another live server holds that pid. */
+  linked: boolean;
 }
 
 export interface HubContext {
   readonly cwd: string;
   readonly log: Logger;
   readonly pid: Pid;
+  /** This process's parent, when it has a valid one (an adapter's pid rule may use it). */
+  readonly ppid: Pid | null;
+  readonly env: NodeJS.ProcessEnv;
   readonly git: GitPort;
   /** AGENT_HUB_NAME: register automatically under this name on first use. */
   readonly autoName: AgentName | null;
@@ -58,6 +73,7 @@ export function createHubContext(opts: {
   log?: Logger;
   now?: () => EpochMs;
   pid?: number;
+  ppid?: number;
   isPidAlive?: (pid: number) => boolean;
   git?: GitPort;
   /** How to open the hub file. Hooks pass `openForHook` (no create, no migrate). */
@@ -82,9 +98,11 @@ export function createHubContext(opts: {
     cwd: opts.cwd,
     log,
     pid: Pid.parse(opts.pid ?? process.pid),
+    ppid: Pid.safeParse(opts.ppid ?? process.ppid).data ?? null,
+    env: opts.env,
     git: opts.git ?? createGitPort(opts.cwd),
     autoName: named?.success ? named.data : null,
-    session: { id: null, clientKind: null },
+    session: { id: null, clientKind: null, harness: null, linked: false },
     now: opts.now ?? nowMs,
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,

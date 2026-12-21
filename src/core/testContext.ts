@@ -42,6 +42,7 @@ export interface TestContextOptions {
   clock?: TestClock;
   dbPath?: string;
   pid?: number;
+  ppid?: number;
   isPidAlive?: (pid: number) => boolean;
   git?: GitPort;
   env?: NodeJS.ProcessEnv;
@@ -58,6 +59,7 @@ export function testHubContext(opts: TestContextOptions = {}): HubContext & { lo
     log: createLogger('test', { level: 'debug', sink: (l) => logs.push(l) }),
     now: () => EpochMs.parse(clock.t),
     pid: opts.pid ?? 4242,
+    ppid: opts.ppid ?? 4141,
     isPidAlive: opts.isPidAlive ?? (() => true),
     git: opts.git ?? fakeGit(),
     ...(opts.open ? { open: opts.open } : {}),
@@ -77,11 +79,12 @@ export function sharedHub() {
   const clock = testClock();
   const contexts: HubContext[] = [];
   let nextPid = 5000;
+  let nextPpid = 9000; // a harness process per agent unless a test shares one
   const dbPath = () => path.join((dir ??= mkdtempSync(path.join(os.tmpdir(), 'agent-hub-shared-'))), 'hub.db');
   return {
     clock,
     agent(opts: Omit<TestContextOptions, 'dbPath' | 'clock'> = {}) {
-      const ctx = testHubContext({ pid: nextPid++, ...opts, dbPath: dbPath(), clock });
+      const ctx = testHubContext({ pid: nextPid++, ppid: nextPpid++, ...opts, dbPath: dbPath(), clock });
       contexts.push(ctx);
       return ctx;
     },

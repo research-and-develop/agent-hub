@@ -49,7 +49,7 @@ src/core/      harness-agnostic domain, fully unit-tested:
   session.ts     requireSession — the caller's own registration
 src/mcp/       MCP server: defineTool() + one file per tool in tools/, runtime (heartbeat timer)
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
-src/adapters/  per-harness hook adapters (none yet — see its README)
+src/adapters/  per-harness adapters: claude/ (pid rule, capabilities); see its README
 src/guards/    repo-wide rules as tests (this repo has no linter)
 scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js)
 ```
@@ -72,8 +72,9 @@ real errors.
   `process.stdout` in core/mcp/adapters — log via `core/log.ts` (stderr);
   CLI commands write through `CliIo`. Guard: `no-stdout.test.ts`. A stray
   line fails only inside a real agent, never in a unit test.
-- **Layering:** `core` imports only zod and `node:*`; `mcp` adds the MCP SDK;
-  `cli` must **never** import `mcp` — `dist/hub.js` runs inside hooks on
+- **Layering:** `core` imports only zod and `node:*`; `adapters` only core;
+  `mcp` adds adapters and the MCP SDK; `cli` adds adapters and must **never**
+  import `mcp` — `dist/hub.js` runs inside hooks on
   every agent tool call, so the SDK must not be bundled into it. Guard:
   `layering.test.ts`.
 - **Every important value is a datatype from `src/core/schemas`**, parsed at

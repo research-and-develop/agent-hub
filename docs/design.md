@@ -195,7 +195,7 @@ claimed, so ask, don't fix").
 - **Waking is metered.** `hub wait` wakes only for open, unread, unexpired
   questions from live senders, each at most once (`notified_at`), within 6
   wakes per sender per hour.
-- **`AGENT_HUB_NAME`** auto-registers on first use, so a terminal can be
+- **`AGENT_HUB_NAME`** auto-registers when the MCP client connects, so a terminal can be
   named once instead of relying on the agent remembering to `register`.
 
 ## Open questions

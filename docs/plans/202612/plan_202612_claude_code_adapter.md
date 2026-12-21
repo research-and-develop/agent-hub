@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. F0–F3 done 2026-12-18.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -171,7 +171,7 @@ related: []
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Probe & foundations | F0–F4 | `[/]` F0–F3 done |
+| 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[ ]` |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[ ]` |
 | 3 | Install | I1 | `[ ]` |
@@ -367,7 +367,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   each changing ≥ 1 row. `no-vacuum.test.ts` has a table-tested rebuild detector.
   `main.test.ts` stopped hard-coding schema v1.
 
-### `[ ]` F4 — Link sessions to their Claude Code process
+### `[x]` F4 — Link sessions to their Claude Code process
 - **Depends on:** F0 step 1, F1 (context.ts), F3
 - **Files:** `src/adapters/claude/harnessPid.ts`, `capabilities.ts`,
   `src/core/agents/harness.ts`, `delivery.ts`, `register.ts`, `session.ts`, `heartbeat.ts`,
@@ -392,7 +392,27 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   connections writing `delivery` concurrently never leave a lowered value (a hook run
   never lowers `idle-wake` while a waiter is live); layering guard enforces
   the new rule.
-- **Notes:**
+- **Notes:** done 2026-12-18. Context gained `env`, `ppid` (`testHubContext` option;
+  `sharedHub` gives each agent its own ppid) and `session.harness` {kind, pid, version} +
+  `session.linked`. New datatypes `HarnessKind` (AgentKind minus `other`), `HarnessVersion`
+  (one line, ≤ 64), helper `minDelivery`. `AgentRow` gained `harness`, `harness_pid`,
+  `harness_version`, `hook_seen_at`. `src/adapters/harness.ts` (`sessionHarness`: client
+  kind/version → harness; pid only for claude-code) is called from `server.ts` on
+  `initialized`, then `startSession` (in `session.ts`) registers eagerly or links a session
+  registered before the handshake. `core/agents/harness.ts`: `takeHarnessPid` (in the
+  caller's tx; ends a dead holder, else `heldBy`), `linkHarness` (sweep, tx, constraint
+  errors logged and retried), `needsHarnessLink`, `findSessionByHarness` (states `live` /
+  `sleeping`; `RECENTLY_ENDED_MS` 3 min). `register` writes the link (revive keeps
+  harness/version via `coalesce`, always rewrites `harness_pid`); inherited questions use
+  `UPDATE … RETURNING rowid AS seq` and rewind both cursors. `heartbeat` retries the link on
+  each beat while unlinked. `delivery.ts`: `deliveryLevel` (pure), `refreshDelivery`
+  (unlocked read first; tx only when the level would change; returns null for an unknown
+  session); `WAITER_FRESH_MS` 2 min. Capability table: `turn-end` from 2.1.352 (F0's recorded
+  events); `idle-wake` left to H4b. Layering: `adapters` ← core; `cli`, `mcp` ← adapters;
+  the guard has a table test of the rule. Mutation-checked: removing the in-tx end of a dead
+  holder, the heartbeat retry, the cursor rewind, the lookup's crash check, the fast path, or
+  writing the pid without `takeHarnessPid` each fails a test. Docs: AGENTS.md layering line,
+  datatypes catalogue, env vars (`AGENT_HUB_NAME` timing, `CLAUDE_PID`), adapters README.
 
 ---
 

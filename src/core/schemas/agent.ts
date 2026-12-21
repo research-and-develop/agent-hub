@@ -1,6 +1,8 @@
 /** Who is talking: agent names, harness kinds, delivery capabilities. */
 import { z } from 'zod';
 
+import { oneLine } from './text';
+
 /**
  * The address other agents use (`public-api`, `receivable-fix`). Matches the
  * session names people already give Claude Code sessions: lowercase letters,
@@ -25,6 +27,22 @@ export const AgentKind = z.enum(['claude-code', 'codex', 'opencode', 'gemini', '
 export type AgentKind = z.output<typeof AgentKind>;
 
 /**
+ * A harness the hub can link a session to (`agents.harness`): every kind but
+ * `other`, which names no process to find.
+ */
+export const HarnessKind = AgentKind.exclude(['other']);
+export type HarnessKind = z.output<typeof HarnessKind>;
+
+/**
+ * The harness's own version string as its MCP client reports it
+ * (`clientInfo.version`, e.g. `2.1.352`). Stored as given; adapters compare
+ * it against the versions they verified, and anything they can't read counts
+ * as unverified.
+ */
+export const HarnessVersion = oneLine(64).brand<'HarnessVersion'>();
+export type HarnessVersion = z.output<typeof HarnessVersion>;
+
+/**
  * How far the hub can push a message into an agent, weakest first. An adapter
  * declares the highest level its agent version supports; everything below it
  * is implied, and anything unverified falls back to `pull`.
@@ -35,6 +53,11 @@ export type DeliveryLevel = z.output<typeof DeliveryLevel>;
 
 export function supportsDelivery(declared: DeliveryLevel, wanted: DeliveryLevel): boolean {
   return DELIVERY_LEVELS.indexOf(declared) >= DELIVERY_LEVELS.indexOf(wanted);
+}
+
+/** The weaker of two levels. */
+export function minDelivery(a: DeliveryLevel, b: DeliveryLevel): DeliveryLevel {
+  return supportsDelivery(a, b) ? b : a;
 }
 
 /**

@@ -1,7 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+import { sessionHarness } from '../adapters/harness';
 import { kindFromClientName } from '../core/agents/clientKind';
 import type { HubContext } from '../core/context';
+import { startSession } from '../core/session';
 import { HUB_VERSION } from '../core/version';
 import { TOOLS } from './tools';
 
@@ -17,8 +19,11 @@ export const SERVER_INSTRUCTIONS = [
 export function createHubServer(ctx: HubContext): McpServer {
   const server = new McpServer({ name: 'agent-hub', version: HUB_VERSION }, { instructions: SERVER_INSTRUCTIONS });
   server.server.oninitialized = () => {
-    ctx.session.clientKind = kindFromClientName(server.server.getClientVersion()?.name);
-    ctx.log.debug('mcp client initialized', { kind: ctx.session.clientKind });
+    const client = server.server.getClientVersion();
+    ctx.session.clientKind = kindFromClientName(client?.name);
+    ctx.session.harness = sessionHarness(ctx.session.clientKind, client?.version, ctx);
+    ctx.log.debug('mcp client initialized', { kind: ctx.session.clientKind, harness: ctx.session.harness });
+    startSession(ctx);
   };
   for (const tool of TOOLS) tool.register(server, ctx);
   return server;

@@ -2,10 +2,10 @@
  * Import layering:
  *
  *   core      ← zod + node builtins only. Pure, harness-agnostic.
- *   mcp       ← core, the MCP SDK.
- *   cli       ← core. NOT mcp: dist/hub.js runs on every agent tool call
- *               (hooks), so the SDK must never be bundled into it.
- *   adapters  ← core (and cli helpers). Never the DB directly — via core.
+ *   mcp       ← core, adapters, the MCP SDK.
+ *   cli       ← core, adapters. NOT mcp: dist/hub.js runs on every agent
+ *               tool call (hooks), so the SDK must never be bundled into it.
+ *   adapters  ← core only. Never the DB directly — via core.
  *
  * `import type` is exempt (erased at build). Tests may also import vitest.
  */
@@ -17,9 +17,9 @@ import { ROOT, SRC, isTestFile, layerOf, listTsFiles, readCode, rel, valueImport
 
 const RULES: Record<string, { layers: string[]; packages: RegExp[] }> = {
   core: { layers: ['core'], packages: [/^zod$/] },
-  mcp: { layers: ['core', 'mcp'], packages: [/^zod$/, /^@modelcontextprotocol\/sdk\//] },
-  cli: { layers: ['core', 'cli'], packages: [/^zod$/] },
-  adapters: { layers: ['core', 'cli', 'adapters'], packages: [/^zod$/] },
+  mcp: { layers: ['core', 'mcp', 'adapters'], packages: [/^zod$/, /^@modelcontextprotocol\/sdk\//] },
+  cli: { layers: ['core', 'cli', 'adapters'], packages: [/^zod$/] },
+  adapters: { layers: ['core', 'adapters'], packages: [/^zod$/] },
   guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters'], packages: [] },
 };
 
@@ -40,6 +40,24 @@ function violation(file: string, spec: string): string | null {
   if (isTestFile(file) && /^@modelcontextprotocol\/sdk\//.test(spec) && layerOf(file) === 'mcp') return null;
   return rule.packages.some((p) => p.test(spec)) ? null : `${layerOf(file)} may not import package "${spec}"`;
 }
+
+describe('the layering rule itself', () => {
+  const at = (...parts: string[]) => path.join(SRC, ...parts);
+  it.each([
+    ['cli imports adapters', at('cli', 'commands', 'x.ts'), '../../adapters/claude/x', null],
+    ['mcp imports adapters', at('mcp', 'server.ts'), '../adapters/harness', null],
+    ['adapters import core', at('adapters', 'claude', 'x.ts'), '../../core/schemas', null],
+    ['adapters import cli', at('adapters', 'claude', 'x.ts'), '../../cli/io', 'adapters may not import cli'],
+    ['adapters import mcp', at('adapters', 'claude', 'x.ts'), '../../mcp/server', 'adapters may not import mcp'],
+    ['adapters import the MCP SDK', at('adapters', 'x.ts'), '@modelcontextprotocol/sdk/server/mcp.js', 'may not import package'],
+    ['core imports adapters', at('core', 'x.ts'), '../adapters/harness', 'core may not import adapters'],
+    ['cli imports mcp', at('cli', 'x.ts'), '../mcp/server', 'cli may not import mcp'],
+  ])('%s', (_name, file, spec, problem) => {
+    const v = violation(file, spec);
+    if (problem === null) expect(v).toBeNull();
+    else expect(v).toContain(problem);
+  });
+});
 
 describe('import layering', () => {
   it.each(listTsFiles(SRC).map((f) => [rel(f), f]))('%s', (_rel, file) => {

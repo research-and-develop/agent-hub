@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HubError } from '../errors';
-import { AgentName, DeliveryLevel, supportsDelivery } from './agent';
+import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, minDelivery, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
 import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
@@ -106,6 +106,40 @@ describe('DeliveryLevel', () => {
     expect(supportsDelivery('idle-wake', 'pull')).toBe(true);
     expect(supportsDelivery('in-turn', 'turn-end')).toBe(false);
     expect(DeliveryLevel.options).toEqual(['pull', 'in-turn', 'turn-end', 'idle-wake']);
+  });
+
+  it.each([
+    ['pull', 'idle-wake', 'pull'],
+    ['idle-wake', 'turn-end', 'turn-end'],
+    ['in-turn', 'in-turn', 'in-turn'],
+  ] as const)('minDelivery(%s, %s) = %s', (a, b, expected) => {
+    expect(minDelivery(a, b)).toBe(expected);
+    expect(minDelivery(b, a)).toBe(expected);
+  });
+});
+
+describe('HarnessKind / HarnessVersion', () => {
+  it('a harness is every agent kind but other (agents_harness_ck)', () => {
+    expect(HarnessKind.options).toEqual(['claude-code', 'codex', 'opencode', 'gemini', 'hermes']);
+    expect(HarnessKind.safeParse('other').success).toBe(false);
+  });
+
+  it.each([
+    [' 2.1.352 ', '2.1.352'],
+    ['0.9.0-alpha+build.7', '0.9.0-alpha+build.7'],
+  ])('accepts %j as %j', (input, out) => {
+    expect(HarnessVersion.parse(input)).toBe(out);
+  });
+
+  it.each([
+    ['', 'must not be empty'],
+    ['1.0\n2.0', 'single line'],
+    ['x'.repeat(65), 'at most 64'],
+    ['1.0\u0007', 'control characters'],
+  ])('rejects %j (%s)', (input, message) => {
+    const r = HarnessVersion.safeParse(input);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message).join('; ')).toContain(message);
   });
 });
 

@@ -32,7 +32,9 @@ it gets one wrong.
 | --- | --- | --- | --- |
 | `AgentName` | `"Public-API"` | `public-api` | `[a-z0-9_-]`, starts and ends alphanumeric, ≤ 48 chars; trimmed and lowercased only |
 | `AgentKind` | enum | | `claude-code` `codex` `opencode` `gemini` `hermes` `other` |
-| `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)` |
+| `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)`, `minDelivery(a, b)` |
+| `HarnessKind` | enum | | every `AgentKind` but `other`: a harness a session can be linked to (`agents.harness`) |
+| `HarnessVersion` | string | trimmed | the MCP client's `clientInfo.version`, one line, ≤ 64 chars; adapters compare it, unreadable = unverified |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
 | `SessionId` `MessageId` `ThreadId` `ClaimId` | UUID, any case | lowercase UUID | mutually incompatible brands; minted by `newXxxId()` |
 | `MessageSeq` | integer | | a message's rowid (`rowid AS seq`), ≥ 0; 0 = before every message (a NULL delivery cursor) |

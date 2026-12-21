@@ -18,6 +18,8 @@ import {
   DeliveryLevel,
   EpochMs,
   GitSha,
+  HarnessKind,
+  HarnessVersion,
   MessageBody,
   MessageId,
   MessageKind,
@@ -42,6 +44,11 @@ export const AgentRow = z.object({
   started_at: EpochMs,
   heartbeat_at: EpochMs,
   ended_at: EpochMs.nullable(),
+  // 002: the harness link. Waiter columns and cursors are read where they are used.
+  harness: HarnessKind.nullable(),
+  harness_pid: Pid.nullable(),
+  harness_version: HarnessVersion.nullable(),
+  hook_seen_at: EpochMs.nullable(),
 });
 export type AgentRow = z.output<typeof AgentRow>;
 
