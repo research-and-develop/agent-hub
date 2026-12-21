@@ -30,6 +30,10 @@ describe('hub CLI', () => {
   it.each([
     [['nope'], 2, 'unknown command "nope"'],
     [['status', '--bogus'], 2, "Unknown option '--bogus'"],
+    [['install', 'claude', '--no-such-flag'], 2, "Unknown option '--no-such-flag'"],
+    [['install'], 1, 'INVALID_INPUT: usage: hub install claude'],
+    [['install', 'claude', '--scope', 'global'], 1, 'Invalid --scope'],
+    [['uninstall', 'codex'], 1, 'supported agents: claude'],
   ])('%j exits %i', async (argv, code, message) => {
     const r = await run(...argv);
     expect(r.code).toBe(code);
@@ -42,6 +46,8 @@ describe('hub CLI', () => {
     const help = await run('--help');
     expect(help.code).toBe(0);
     expect(help.out).toContain('status');
+    expect(help.out).toMatch(/^ {2}install {4}/m);
+    expect(help.out).toMatch(/^ {2}uninstall {2}/m);
     expect((await run('--version')).out).toBe(HUB_VERSION);
   });
 });

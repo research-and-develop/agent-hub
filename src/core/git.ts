@@ -85,3 +85,8 @@ export function createGitPort(cwd: string): GitPort {
     commitsTouchingSince: (since, paths) => commitsTouchingSince(cwd, since, paths),
   };
 }
+
+/** True when git ignores `file` (`git check-ignore`); false when it doesn't, or git can't say. */
+export function isGitIgnored(cwd: string, file: string): boolean {
+  return git(cwd, ['check-ignore', '-q', '--', file]) !== null;
+}

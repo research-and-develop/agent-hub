@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HubError } from '../errors';
-import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, minDelivery, supportsDelivery } from './agent';
+import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, minDelivery, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
 import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
@@ -156,5 +156,14 @@ describe('parseOrThrow', () => {
     expect(err.code).toBe('INVALID_INPUT');
     expect(err.message).toContain('Invalid agent name');
     expect(err.details?.issues[0]?.path).toBe('(root)');
+  });
+});
+
+describe('InstallScope', () => {
+  it.each(['local', 'project', 'user'])('accepts %s', (s) => expect(InstallScope.parse(s)).toBe(s));
+  it.each(['', 'global', 'Local'])('rejects %j with the choices spelled out', (s) => {
+    const r = InstallScope.safeParse(s);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toContain('"local" (this checkout, the default)');
   });
 });

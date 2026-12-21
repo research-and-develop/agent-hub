@@ -66,3 +66,14 @@ export function minDelivery(a: DeliveryLevel, b: DeliveryLevel): DeliveryLevel {
  */
 export const Pid = z.int('must be an integer process id').positive('must be positive').brand<'Pid'>();
 export type Pid = z.output<typeof Pid>;
+
+/**
+ * Where `hub install <agent>` writes its config, in the harness's own terms:
+ * `local` (this checkout, not committed), `project` (committed with the repo)
+ * or `user` (every project of this OS user).
+ */
+export const InstallScope = z.enum(['local', 'project', 'user'], {
+  error: 'must be "local" (this checkout, the default), "project" (committed) or "user" (all your projects)',
+});
+export type InstallScope = z.output<typeof InstallScope>;
+export const DEFAULT_INSTALL_SCOPE: InstallScope = 'local';

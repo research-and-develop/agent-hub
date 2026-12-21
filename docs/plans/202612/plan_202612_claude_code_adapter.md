@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3 and H5 done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -175,7 +175,7 @@ related: []
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[x]` done |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H3, H4a, H5 done; H4b left |
-| 3 | Install | I1 | `[ ]` |
+| 3 | Install | I1 | `[x]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
 ---
@@ -576,6 +576,8 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Depends on:** F0 step 2, H4a, A1, H3
 - **Files:** decided in its design note (expected: `src/adapters/claude/events/doorbell.ts`,
   `wake.ts`, `stop.ts`, `liveness.ts`/`heartbeat.ts` for sweep and revive)
+  and, moved from I1, the doorbell's entry in `PLANNED_HOOKS` (`adapters/claude/install.ts`)
+  with `hub install claude --no-doorbell` to leave it out.
 - **Steps:** choose path A or B from F0's table; write the mechanism into this task
   (a short design note under Notes); run a wiki-plan attack pass on it; then code.
   **Requirements** it must meet (collected from attack passes 1–5):
@@ -640,7 +642,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 ## Phase 3 — Install
 
-### `[ ]` I1 — `hub install claude` / `hub uninstall claude`
+### `[x]` I1 — `hub install claude` / `hub uninstall claude`
 - **Depends on:** A1
 - **Files:** `src/cli/commands/install.ts`, `src/adapters/claude/install.ts`,
   `src/cli/main.ts`, `commands.test.ts`, `main.test.ts`, tests
@@ -663,7 +665,33 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   and it is now empty), foreign hooks untouched, unparseable JSON → refuse, nothing
   changed. Runner fake: MCP add/remove issued with the right scope; rollback on hook
   failure.
-- **Notes:**
+- **Notes:** done 2026-12-21. Pure edit `adapters/claude/install.ts` (`parseSettings`,
+  `withOurHooks`/`withoutOurHooks`, `PLANNED_HOOKS`, `settingsFile`, `mcpAddArgs`/`mcpRemoveArgs`,
+  `isMcpNotFound`); ours = exec-form `args` or shell-form `command` containing
+  `hook.js claude` (quotes and backslashes ignored). Five groups: SessionStart,
+  UserPromptSubmit, PreToolUse (`Edit|Write|MultiEdit|NotebookEdit`, from `GATED_TOOLS`),
+  PostToolUse (`*`), Stop; timeout 10 s. I/O in `src/cli/install/`: `settingsFile.ts` (temp +
+  rename, 3 retries on EPERM/EBUSY, `.bak`, mtime re-checked before the rename and before a
+  delete → `CONFLICT`), `claudeCli.ts` (PATH + PATHEXT lookup; `.cmd`/`.bat` through cmd.exe as
+  one quoted line, refusing `" % ^ & | < >`; an `.exe` spawned directly), `deps.ts` (the port:
+  node = `process.execPath`, dist = beside the running hub.js, config dir = `CLAUDE_CONFIG_DIR`
+  or `~/.claude`), `run.ts` (orchestration), `cli/commands/install.ts` (`install`, `uninstall`).
+  **Deviations:** (1) `--no-doorbell` moves to H4b: there is no doorbell entry to leave out
+  yet, so the flag would do nothing; H4b adds the entry and the flag together. (2) Ours in
+  other scopes are removed *after* the new scope is written, not first, so a failed install
+  leaves the old one working; a scope move is best-effort and warns. (3) `claude mcp remove`
+  runs before `add` in the target scope (add refuses an existing name); "No MCP server named"
+  counts as done, any other failure is `EXTERNAL_FAILED` (new error code). (4) A settings file
+  left `{}` by removing ours is deleted (kept as `.bak`) whether or not we created it; no
+  marker records who did. (5) Outside a repo only `--scope user` installs, and other scopes
+  aren't touched. Warnings: versioned node (Volta, nvm, fnm, nodenv, asdf, scoop), `local`
+  not git-ignored (`git check-ignore`, new `isGitIgnored` in core/git.ts), linked worktree,
+  `project` commits absolute paths. Real dry runs against this repo print the expected plan;
+  `dist/hub.js` carries no MCP SDK. No real install was run (it writes `~/.claude.json`):
+  V1 does that. Rename retries aren't unit-tested (EPERM can't be provoked portably).
+  Mutation-checked: no container cleanup, no rollback, no mtime check, other scopes kept,
+  every remove failure taken as "not there", no `.bak`, no hooks-shape refusal, `claude`
+  missing not checked, `--dry-run` ignored each fail a test.
 
 ---
 

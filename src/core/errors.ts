@@ -18,6 +18,8 @@ export type HubErrorCode =
   | 'NOT_A_GIT_REPO'
   | 'SCHEMA_TOO_NEW'
   | 'HUB_UNAVAILABLE'
+  /** A program the hub runs for the user (`claude mcp add`) failed; the message carries its output. */
+  | 'EXTERNAL_FAILED'
   | 'INTERNAL';
 
 export class HubError<T = unknown> extends Error {

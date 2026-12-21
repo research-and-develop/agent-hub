@@ -2,8 +2,8 @@
  * `hub` CLI dispatcher. Pure function of (argv, ctx, io) → exit code, so it
  * is tested without spawning a process; src/cli/index.ts is the thin entry.
  *
- * Planned commands (docs/design.md): hook <agent> <event>, install <agent>,
- * doctor. Each is one file in ./commands and one entry in COMMANDS.
+ * Planned commands (docs/design.md): doctor. Hooks are their own entry
+ * (dist/hook.js), not a subcommand. Each is one file in ./commands and one entry in COMMANDS.
  */
 import { parseArgs } from 'node:util';
 
@@ -12,12 +12,13 @@ import { isHubError } from '../core/errors';
 import { HUB_VERSION } from '../core/version';
 import type { CliCommand } from './command';
 import { agents } from './commands/agents';
+import { install, uninstall } from './commands/install';
 import { status } from './commands/status';
 import { wait } from './commands/wait';
 import { whoOwns } from './commands/whoOwns';
 import type { CliIo } from './io';
 
-export const COMMANDS: readonly CliCommand[] = [status, agents, whoOwns, wait];
+export const COMMANDS: readonly CliCommand[] = [status, agents, whoOwns, wait, install, uninstall];
 
 function usage(io: CliIo): void {
   io.out(`agent-hub ${HUB_VERSION} — coordination hub for agents sharing a repo\n`);

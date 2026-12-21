@@ -104,4 +104,5 @@ Never work around the policy itself: that is the machine owner's call.
 | `AGENT_HUB_DB` | `<git common dir>/agent-hub.db` | Override the hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). |
 | `AGENT_HUB_NAME` | none | Auto-register under this name as soon as the MCP client connects (set per terminal); if that fails, on the first tool call that needs a session. Invalid names are ignored with a warning. |
 | `CLAUDE_PID` | set by Claude Code | Read, never set: the Claude Code process a hook or Bash command belongs to (`src/adapters/claude/harnessPid.ts`). The MCP server doesn't get it and uses its parent pid. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Read, never set: Claude Code's config dir; `hub install claude --scope user` writes hooks to `settings.json` there. |
 | `AGENT_HUB_LOG_LEVEL` | `warn` | `debug` / `info` / `warn` / `error` / `silent`. Logs are JSON lines on stderr. |

@@ -34,6 +34,7 @@ it gets one wrong.
 | `AgentKind` | enum | | `claude-code` `codex` `opencode` `gemini` `hermes` `other` |
 | `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)`, `minDelivery(a, b)` |
 | `HarnessKind` | enum | | every `AgentKind` but `other`: a harness a session can be linked to (`agents.harness`) |
+| `InstallScope` | enum | | `local` (default; this checkout, not committed) · `project` (committed) · `user` (all projects); `hub install <agent> --scope` |
 | `HarnessVersion` | string | trimmed | the MCP client's `clientInfo.version`, one line, ≤ 64 chars; adapters compare it, unreadable = unverified |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
 | `SessionId` `MessageId` `ThreadId` `ClaimId` | UUID, any case | lowercase UUID | mutually incompatible brands; minted by `newXxxId()` |
