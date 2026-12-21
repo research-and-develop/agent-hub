@@ -38,6 +38,10 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   columns are nullable with no default (see `migration002.test.ts` and
   `migration003.test.ts`, which replay frozen statements of the previous
   version on the new one).
+- After a schema change, hooks do nothing until the DB is migrated: run any
+  `hub` command (`node dist/hub.js status`), then restart the agent sessions
+  so their MCP servers run the new build. Users get the same steps in
+  [`claude_code_adapter.md`](claude_code_adapter.md#gotchas).
 
 ## MCP tools
 
@@ -74,7 +78,9 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   (`fixtures/<version>/<name>.expected.json`, `null` = no output), replayed by
   `src/hook/run.test.ts`.
 - Adapter contract (capabilities per verified version, recorded payload
-  fixtures): [`src/adapters/README.md`](../src/adapters/README.md).
+  fixtures): [`src/adapters/README.md`](../src/adapters/README.md). How the
+  Claude Code adapter's hooks, install and doorbell work:
+  [`claude_code_adapter.md`](claude_code_adapter.md).
 
 ## Dependencies
 

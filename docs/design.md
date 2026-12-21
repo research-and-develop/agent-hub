@@ -41,7 +41,8 @@ a DB table), which a file-only claims board would never have caught.
 - **One way into the data.** The MCP server, the CLI and the adapters all go
   through `src/core`.
 - **Bundled entry points.** Hooks run on every agent tool call, so
-  `dist/hub.js` is a single minified file, about 30 ms over bare `node`.
+  `dist/hook.js` is a single minified file without the MCP SDK: 67 ms median
+  with a hub DB against 33 ms for bare `node` (2026-12-21, i7-12800H).
 
 ## Delivery levels
 
@@ -61,7 +62,7 @@ Harness survey (2026-09-25; idle-wake rows verified live 2026-10-02):
 
 | | in-turn | turn-end | idle-wake |
 | --- | --- | --- | --- |
-| Claude Code | ✅ | ✅ `Stop` hook | ✅ **confirmed 2026-10-02:** a background command that exits starts a new turn in an idle session (see below) |
+| Claude Code | ✅ | ✅ `Stop` hook | ✅ **confirmed 2026-10-02:** a background command that exits starts a new turn in an idle session; **2026-12-21 (2.1.353):** so does an async + `asyncRewake` `Stop` hook that exits 2 (the doorbell, below) |
 | Codex CLI | ✅ | ✅ `Stop` → block | ✅ **confirmed 2026-10-02 (0.150.1):** `codex queue --thread <id> --message <text>` starts a turn in an open, idle TUI. A thread no process has open only gets the message queued until it next runs |
 | Gemini CLI | ✅ | ✅ `AfterAgent` deny | ⚠️ experimental, off-by-default settings |
 | OpenCode | ✅ plugins | ✅ `session.idle` | ✅ **confirmed 2026-10-02 (1.18.33):** `POST /session/:id/prompt_async` starts a turn, both headless and in an idle TUI |
@@ -71,9 +72,10 @@ Harness survey (2026-09-25; idle-wake rows verified live 2026-10-02):
 into two groups, and the adapter contract has to allow both:
 
 - **Receiver-side doorbell (Claude Code).** Nothing outside the session can
-  start a turn. The session must be waiting in advance: a background
-  `hub wait` that exits when a question arrives. Measured: a turn running
-  within about 12 s after 10 minutes idle.
+  start a turn. The session must be waiting in advance, with something that
+  ends when a question arrives: first a background `hub wait` (measured: a
+  turn running within about 12 s after 10 minutes idle), now an async
+  `Stop` hook (a turn about 1 s after it exits).
 - **Sender-side push (Codex, OpenCode).** The harness exposes a way to send
   a turn into a live session, so the hub pushes at send time and no
   long-running waiter is needed:
@@ -113,9 +115,13 @@ with its text (verified 2026-12-21). It stays only while its turn is the
 latest one (by the harness's turn id), so it never rings into a busy turn,
 and it leaves within the hook's timeout (~19 min). `hub wait [--agent]` is
 the same waiter as a command, for other harnesses and by hand. Rejected
-alternatives: `claude -p --resume` (two writers on one transcript) and a
-`Stop` hook that blocks while it waits (permanently busy, and hits hook
-timeouts); an async hook doesn't block the turn end.
+alternatives: `claude -p --resume` (two writers on one transcript); a
+`Stop` hook that blocks while it waits (the session looks permanently busy,
+and the hook hits its timeout). Not built: asking the agent at turn end to
+start `hub wait` in the background (verified to work 2026-10-02, but it
+costs the agent a tool call and depends on it complying). An async hook doesn't block the
+turn end and needs nothing from the agent. Details:
+[`claude_code_adapter.md`](claude_code_adapter.md#the-doorbell).
 
 **Wake guardrails:** only questions wake an agent (notices wait until it's
 next active), wakes are limited per sender per hour, and permissions don't
@@ -163,14 +169,17 @@ claimed, so ask, don't fix").
    Verified with real processes on Windows: two `dist/mcp.js` servers over
    stdio, a real `hub wait` (woke 167 ms after the question was sent), and a
    hard-killed server swept at once by the pid check, with its claim released.
-2. **Claude Code adapter:** idle-wake test ✅ passed 2026-10-02. A background
-   waiter ran while the session sat idle for 10 minutes. A file created from
-   another terminal was seen within 454 ms (its poll interval), and the
-   session was running a new turn, unprompted, within about 12 s. Lesson:
-   Windows PowerShell `Out-File` writes UTF-16LE, so adapters must detect
-   the BOM, never assume UTF-8. Next: the in-turn context
-   hook, the turn-end `Stop` hook, the doorbell, a `PreToolUse` claim check
-   on Edit/Write, and `hub install claude`.
+2. **Claude Code adapter** ✅ built 2026-12-21; the live check with two real
+   sessions is pending (the plan's V1). `hub install claude` adds the MCP
+   server and hooks: the register nudge and re-orientation (SessionStart),
+   the in-turn digest (PostToolUse, UserPromptSubmit), the turn-end hold
+   (Stop), the edit gate (PreToolUse on Edit/Write), and the doorbell (an
+   async Stop hook). How it works:
+   [`claude_code_adapter.md`](claude_code_adapter.md). The first idle-wake
+   test passed 2026-10-02: a background waiter, a session idle for 10
+   minutes, a new turn within about 12 s. Lesson: Windows PowerShell
+   `Out-File` writes UTF-16LE, so adapters must detect the BOM, never assume
+   UTF-8.
 3. **More adapters:** Codex and OpenCode, then Gemini and Hermes (pull +
    in-turn until their wake paths settle). Recorded hook payloads per
    harness version are replayed in tests.

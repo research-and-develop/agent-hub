@@ -6,11 +6,14 @@ to ask each other "is this failing test yours?", see who is touching what,
 and stay out of each other's work in progress, whatever harness each one
 runs in.
 
-**Status: phase 1 (core) done.** Registry with liveness, messages
-(questions/notices, threads, staleness labels, newer-replaces-older), claims
-on files / directories / symbols / resources, `hub_who_owns`, `hub_check_conflicts`,
-and the `hub wait` doorbell. Harness adapters (hooks) are next; see
-[`docs/design.md`](docs/design.md).
+**Status: phases 1 (core) and 2 (Claude Code adapter) done.** Registry with
+liveness, messages (questions/notices, threads, staleness labels,
+newer-replaces-older), claims on files / directories / symbols / resources,
+`hub_who_owns`, `hub_check_conflicts`, and the `hub wait` doorbell. For Claude
+Code, `hub install claude` adds hooks: new messages reach the agent while it
+works, it can't end a turn with a question waiting on it, it is woken when
+idle, and its edits to files another agent claimed are denied. Codex and
+OpenCode adapters are next; see [`docs/design.md`](docs/design.md).
 
 ### MCP tools
 
@@ -32,7 +35,9 @@ you have unread messages.
 
 ### CLI
 
-`hub status`, `hub agents`, `hub who-owns <target>`, and
+`hub status`, `hub agents`, `hub who-owns <target>`,
+`hub install claude [--scope local|project|user] [--no-doorbell] [--dry-run]`,
+`hub uninstall claude`, and
 `hub wait [--agent <name>] [--timeout 8h] [--poll 1s]`, the doorbell. An idle
 agent runs it in the background, and it exits when a question for that agent
 arrives (exit codes: 0 woken, 3 timeout, 4 session ended). Inside Claude Code,
@@ -48,9 +53,16 @@ npm run build
 node dist/hub.js status          # from inside any git repo
 ```
 
-Register the MCP server with an agent (Claude Code `.mcp.json` shown; the
-command is the same for every harness). Optionally set `AGENT_HUB_NAME` per
-terminal to auto-register:
+**Claude Code:** from inside the repo the agents work in, run
+`node D:/path/to/agent-hub/dist/hub.js install claude`, then restart the
+sessions. It registers the MCP server and the hooks (default scope `local`,
+this machine only); see [`docs/claude_code_adapter.md`](docs/claude_code_adapter.md).
+After upgrading the hub, run `hub status` (migrates the DB) and
+`hub install claude` again.
+
+**Other harnesses:** register the MCP server by hand (`.mcp.json` shape shown;
+the command is the same for every harness). Optionally set `AGENT_HUB_NAME`
+per terminal to auto-register:
 
 ```json
 {
@@ -68,3 +80,4 @@ else: no daemon, no native modules, no Docker.
 - [`AGENTS.md`](AGENTS.md): how to work in this codebase (rules, commands, conventions)
 - [`docs/design.md`](docs/design.md): what the hub is for, its design and the phase plan
 - [`docs/datatypes.md`](docs/datatypes.md): every datatype, its wire form and its rules
+- [`docs/claude_code_adapter.md`](docs/claude_code_adapter.md): the Claude Code hooks, install and doorbell

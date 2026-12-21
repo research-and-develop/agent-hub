@@ -5,14 +5,14 @@ status: in-progress
 created: 2026-12-17
 updated: 2026-12-21
 scope: [adapters, claude-code, hooks, delivery, cli, install]
-related: []
+related: [claude_code_adapter]
 ---
 
 # Plan: Claude Code adapter (design.md phase 2)
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Phases 0–3 done; left: V1 (two real sessions, human) and D1 (docs). F0 step 2 and H4b (the doorbell, design rev 3 after attack passes 7 and 8) done 2026-12-21. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
+> Phases 0–3 done, and D1 (docs, 2026-12-21); left: V1 (two real sessions, human). F0 step 2 and H4b (the doorbell, design rev 3 after attack passes 7 and 8) done 2026-12-21. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1, H2, H3, H5 and I1 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -84,7 +84,7 @@ related: []
   PreToolUse or UserPromptSubmit. The entry always exits 0 via `process.exitCode`.
 - **Hooks use exec form** with the absolute `process.execPath` recorded at install
   (the real `node.exe`, not a Volta/nvm shim) and an explicit `timeout`: 10 s for sync
-  hooks, 8 h for the doorbell.
+  hooks, 8 h for the doorbell (superseded by H4b: 1200 s, the largest timeout verified).
 - **Hooks read liveness, never write it.** "Live" uses the sweep's own rule (MCP
   process `agents.pid` alive and heartbeat < 90 s), evaluated read-only: the gate
   ignores claims of holders that fail it, without ending them. A hook's own session
@@ -176,7 +176,7 @@ related: []
 | 1 | Hook runtime | A1 | `[x]` done |
 | 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[x]` done (H4b 2026-12-21) |
 | 3 | Install | I1 | `[x]` |
-| 4 | Live verification & docs | V1, D1 | `[ ]` |
+| 4 | Live verification & docs | V1, D1 | `[/]` D1 done 2026-12-21; V1 left |
 
 ---
 
@@ -882,7 +882,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 - **Acceptance:** each step recorded pass/fail with version and date.
 - **Notes:**
 
-### `[ ]` D1 — Documentation
+### `[x]` D1 — Documentation
 - **Depends on:** V1
 - **Files:** `docs/claude_code_adapter.md` (new, `wiki-doc`); `docs/design.md`
   (phase 2 done, decisions, doorbell rationale vs the rejected blocking Stop hook,
@@ -890,7 +890,16 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   servers after a schema change); `src/adapters/README.md`; `README.md`; `AGENTS.md`
   (adapters "none yet", layering text, Read-before-act row); `src/cli/main.ts` comment.
 - **Acceptance:** links resolve; `related:` both ways.
-- **Notes:**
+- **Notes:** Done 2026-12-21, before V1 at the user's request (the plan had D1 after V1).
+  `docs/claude_code_adapter.md` (new): install and scopes, hook table, session lookup,
+  delivery level, each hook, the doorbell step by step, invariants, gotchas (upgrade
+  steps, ~19 min lifetime, `/clear`, Bash bypasses the gate), code map. design.md:
+  phase 2 built (V1 pending), Claude Code idle-wake row, doorbell shape, path B "not
+  built" with the reason, the latency figure (67 ms vs 33 ms bare node, `dist/hook.js`).
+  development.md: post-migration steps, link. README: status, CLI, Claude Code quick
+  start with upgrade steps. AGENTS.md: Read-before-act row, the hook's exit 2.
+  `main.ts`: dropped a stale "planned: doctor" pointer to design.md. V1's results go
+  into design.md and the doc's Gotchas when V1 runs.
 
 ---
 
@@ -1036,5 +1045,5 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
 
 - [ ] All tasks `[x]`; V1 recorded.
 - [ ] Bench recorded (A1); structural gates green.
-- [ ] `docs/claude_code_adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
+- [x] `docs/claude_code_adapter.md` via `wiki-doc`; design.md phase 2 done; `related:` both ways.
 - [ ] `npm run ts-check` and `npm test` green.

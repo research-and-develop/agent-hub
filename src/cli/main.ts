@@ -2,8 +2,9 @@
  * `hub` CLI dispatcher. Pure function of (argv, ctx, io) → exit code, so it
  * is tested without spawning a process; src/cli/index.ts is the thin entry.
  *
- * Planned commands (docs/design.md): doctor. Hooks are their own entry
- * (dist/hook.js), not a subcommand. Each is one file in ./commands and one entry in COMMANDS.
+ * Hooks are their own entry (dist/hook.js), not a subcommand: a bad flag here
+ * exits 2, which would block a Claude Code hook. Each command is one file in
+ * ./commands and one entry in COMMANDS.
  */
 import { parseArgs } from 'node:util';
 

@@ -27,6 +27,7 @@ session? No need to read it again.
 | change the DB schema | [`development`](docs/development.md#schema-migrations) |
 | add or change an MCP tool, or the server instructions | [`development`](docs/development.md#mcp-tools) |
 | add a hook, an adapter or a CLI command | [`development`](docs/development.md#hooks-and-cli-commands); [`adapters`](src/adapters/README.md) |
+| change a Claude Code hook, `hub install claude` or the doorbell | [`claude_code_adapter`](docs/claude_code_adapter.md) |
 | add, bump or remove a dependency (vite above all) | [`development`](docs/development.md#dependencies) |
 | write or change a test | [`development`](docs/development.md#testing) |
 | add, rename or remove an env var | [`development`](docs/development.md#environment-variables) |
@@ -51,6 +52,7 @@ src/mcp/       MCP server: defineTool() + one file per tool in tools/, runtime (
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
 src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/); see its README
 src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
+               (the doorbell alone exits 2 with its wake text on stderr)
 src/guards/    repo-wide rules as tests (this repo has no linter)
 scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js), bench-hook
 ```
