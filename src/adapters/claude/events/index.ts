@@ -8,6 +8,7 @@ import type { HarnessSession } from '../../../core/agents/harness';
 import type { Pid } from '../../../core/schemas';
 import type { HookOutput } from '../output';
 import type { ClaudePayload } from '../payloads';
+import { inTurn } from './inTurn';
 import { sessionStart } from './sessionStart';
 
 export interface ClaudeHookCall<P extends ClaudePayload = ClaudePayload> {
@@ -28,8 +29,9 @@ export function handleClaudeEvent(call: ClaudeHookCall): HookOutput | null {
   switch (call.payload.hook_event_name) {
     case 'SessionStart':
       return sessionStart({ ...call, payload: call.payload });
-    case 'UserPromptSubmit': // H2
-    case 'PostToolUse': // H2
+    case 'UserPromptSubmit':
+    case 'PostToolUse':
+      return inTurn({ ...call, payload: call.payload });
     case 'PreToolUse': // H5
     case 'Stop': // H3
       return null;

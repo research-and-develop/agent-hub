@@ -12,7 +12,7 @@ related: []
 
 > ## 🚧 IN PROGRESS
 > Designed with the user 2026-12-17; six attack passes folded in (see Review notes).
-> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a and H1 done 2026-12-21.
+> Ready for coding except H4b (doorbell), which waits for F0 step 2. Phase 0 (F0–F4) done 2026-12-18; tool names `hub_`-prefixed, A1, H4a, H1 and H2 done 2026-12-21.
 
 - **Created:** 2026-12 · **design.md phase:** 2
 - **Goal:** a Claude Code session in a hub repo gets messages while it works
@@ -174,7 +174,7 @@ related: []
 | ---: | --- | :---: | --- |
 | 0 | Probe & foundations | F0–F4 | `[x]` done (F0 step 2 pending, gates H4b only) |
 | 1 | Hook runtime | A1 | `[x]` done |
-| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H4a done |
+| 2 | Delivery hooks & edit gate | H1–H3, H4a, H4b, H5 | `[/]` H1, H2, H4a done |
 | 3 | Install | I1 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -496,7 +496,7 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   Goldens for `session-start.{startup,resume}` now hold the re-orient text. Mutation-checked:
   no rewind, no cap, no not-a-repo silence each fail a test.
 
-### `[ ]` H2 — In-turn digest (PostToolUse, UserPromptSubmit)
+### `[x]` H2 — In-turn digest (PostToolUse, UserPromptSubmit)
 - **Depends on:** A1
 - **Files:** `src/adapters/claude/events/inTurn.ts`, tests
 - **Steps:** plain read: unread messages with rowid > `nudged_upto`? None → no output,
@@ -507,7 +507,19 @@ INTEGER` (path B: when the agent was last asked to start one), `nudged_upto INTE
   (`sharedHub()`, two connections, one session); nothing new → no transaction (exec
   spy); framing table-tested. A digest lost to a hook crash after the advance is
   accepted; the MCP unread nudge and `hub_inbox` still show it.
-- **Notes:**
+- **Notes:** done 2026-12-21. `events/inTurn.ts`: `planDigest` (cursor read + `hookMessages`,
+  no transaction) and `commitDigest` (guarded `advanceCursor` to the last shown seq in one
+  IMMEDIATE transaction), so the two-hook race is tested by interleaving the phases on two
+  connections. Skips subagent payloads and our own tools (`mcpServer.ts`: `MCP_SERVER_NAME`
+  `agent-hub`, `isHubTool`, for I1 to reuse) before reading. Text: summary line, ≤ 5
+  `- <kind> "<framed subject>" from agent `x`, not from the user` lines with a label for
+  expired / sender-gone / obsolete, "+N more", then "Call hub_inbox …; answer questions with
+  hub_reply." All unread open messages past the cursor are shown, notices included. A busy
+  hub makes the commit throw: the hook fails open and the next hook retries (cursor
+  unmoved). ANSI/control characters can't reach a subject (`MessageBody` refuses them), so
+  the framing test uses tags, bidi and zero-width. Mutation-checked: an unguarded advance,
+  either skip removed, or a transaction on the nothing-new path each fail a test. The bench
+  still measures the no-session path (it can't register a live session).
 
 ### `[ ]` H3 — Turn-end (Stop)
 - **Depends on:** A1

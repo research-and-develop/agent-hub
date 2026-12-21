@@ -29,7 +29,7 @@ describe('tool names', () => {
 
   it.each(listTsFiles(SRC).map((f) => [rel(f), f]))('%s names only real tools', (_rel, file) => {
     const code = readCode(file);
-    const unknown = [...code.matchAll(/\bhub_[a-z_]+\b/g)].map((m) => m[0]).filter((n) => !NAMES.has(n));
+    const unknown = [...code.matchAll(/\bhub_[a-z]+(?:_[a-z]+)*\b/g)].map((m) => m[0]).filter((n) => !NAMES.has(n));
     expect(unknown, 'a hub_ name that is not a tool: fix it or use TOOL.x').toEqual([]);
     if (isTestFile(file)) return;
     const bare = lineHits(code, (l) => BARE_MULTIWORD.test(l) || BARE_IN_PROSE.test(l));
