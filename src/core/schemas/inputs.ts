@@ -119,6 +119,14 @@ export const ReleaseInput = z
   });
 export type ReleaseInput = z.output<typeof ReleaseInput>;
 
+export const ListScope = z
+  .enum(['all', 'project'])
+  .meta({ description: '"all" (default): this project\'s agents in full, then every other project\'s agents one line each. "project": this project only.' });
+export type ListScope = z.output<typeof ListScope>;
+
+export const ListAgentsInput = z.object({ scope: ListScope.optional() });
+export type ListAgentsInput = z.output<typeof ListAgentsInput>;
+
 export const TargetInput = z.object({ target: ClaimTargetString });
 export type TargetInput = z.output<typeof TargetInput>;
 

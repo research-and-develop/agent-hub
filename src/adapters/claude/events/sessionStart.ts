@@ -51,7 +51,7 @@ function reorient(ctx: HubContext, call: ClaudeHookCall<SessionStartPayload>): s
   const agent = call.session?.agent;
   if (!agent) return '';
   const db = ctx.db();
-  const claims = activeClaims(db, ctx.now())
+  const claims = activeClaims(db, ctx.now(), agent.project)
     .filter((c) => c.session_id === agent.session_id)
     .map((c) => cleanUntrusted(targetKey(c.target_key), 50));
   const unread = hookMessages(ctx, agent.session_id, MessageSeq.parse(0));

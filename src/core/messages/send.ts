@@ -67,7 +67,8 @@ function insertMessage(ctx: HubContext, me: AgentRow, d: Draft): { id: MessageId
   const db = ctx.db();
   const now = ctx.now();
   const aboutKey = d.about ? targetKey(d.about) : null;
-  const overlapping = d.about ? activeClaims(db, now).filter((c) => d.about && targetsOverlap(c.target_key, d.about)) : [];
+  // P2 adds the cross-project rule for `about`; until then the sender's project scopes it.
+  const overlapping = d.about ? activeClaims(db, now, me.project).filter((c) => d.about && targetsOverlap(c.target_key, d.about)) : [];
   const aboutClaim =
     overlapping.find((c) => c.session_id === d.to.session_id) ?? overlapping.find((c) => c.session_id === me.session_id) ?? overlapping[0];
 

@@ -39,9 +39,14 @@ export function realPathAllowingMissing(abs: string): string | null {
   }
 }
 
-export function editRepoPath(cwd: string, raw: string, worktree: string): RepoPath | null {
+/** The real absolute path an edit targets (see the header), or null for an unusable input. */
+export function editFullPath(cwd: string, raw: string): string | null {
   if (raw.trim() === '' || raw.includes('\0')) return null;
-  const full = realPathAllowingMissing(path.resolve(cwd, stripLongPathPrefix(raw)));
+  return realPathAllowingMissing(path.resolve(cwd, stripLongPathPrefix(raw)));
+}
+
+export function editRepoPath(cwd: string, raw: string, worktree: string): RepoPath | null {
+  const full = editFullPath(cwd, raw);
   if (full === null) return null;
   const rel = path.relative(worktree, full);
   if (rel === '' || path.isAbsolute(rel) || rel === '..' || rel.startsWith(`..${path.sep}`)) return null;

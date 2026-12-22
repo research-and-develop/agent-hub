@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { walkGitDirs } from '../../core/gitDirs';
 import { LEGACY_HUB_DB_FILENAME } from '../../core/location';
+import { retentionFromEnv } from '../../core/retention';
 import { readHubStatus } from '../../core/status';
 import { HUB_VERSION } from '../../core/version';
 import type { CliCommand } from '../command';
@@ -21,7 +22,9 @@ export const status: CliCommand = {
   options: { json: { type: 'boolean', default: false } },
   run({ values }, ctx, io) {
     const location = ctx.location();
-    const s = readHubStatus(ctx.db(), location.path, ctx.now());
+    const retention = retentionFromEnv(ctx.env);
+    if (retention.warning) io.err(retention.warning);
+    const s = readHubStatus(ctx.db(), location.path, ctx.now(), retention.days);
     const leftover = leftoverHub(ctx.cwd, ctx.env);
     if (values.json) {
       io.out(JSON.stringify({ version: HUB_VERSION, source: location.source, ...s, leftover }));
@@ -30,9 +33,10 @@ export const status: CliCommand = {
     io.out(`agent-hub ${HUB_VERSION}`);
     io.out(`db:       ${s.dbPath} (${location.source === 'env' ? 'AGENT_HUB_DB' : 'machine-wide'})`);
     io.out(`schema:   v${s.schemaVersion}`);
-    io.out(`agents:   ${s.liveAgents} live`);
+    io.out(`agents:   ${s.liveAgents} live, in ${s.liveProjects} ${s.liveProjects === 1 ? 'project' : 'projects'}`);
     io.out(`claims:   ${s.activeClaims} active`);
     io.out(`messages: ${s.unreadMessages} unread`);
+    io.out(`keeps:    ${s.retentionDays} days of ended sessions and quiet threads (AGENT_HUB_RETENTION_DAYS)`);
     if (leftover) {
       io.out(`leftover: ${leftover} is this repo's hub from an older build; it is no longer used.`);
       io.out('          Restart sessions still on the old build, then delete it.');

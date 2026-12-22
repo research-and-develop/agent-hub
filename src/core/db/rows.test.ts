@@ -58,7 +58,7 @@ describe('readHubStatus', () => {
        VALUES ('m1', 't1', :from, :to, 'notice', 'hi', 1)`,
     ).run({ from: ended, to: live });
 
-    const status = readHubStatus(db, ':memory:', EpochMs.parse(5_000));
-    expect(status).toMatchObject({ liveAgents: 1, activeClaims: 1, unreadMessages: 1 });
+    const status = readHubStatus(db, ':memory:', EpochMs.parse(5_000), 30);
+    expect(status).toMatchObject({ liveAgents: 1, liveProjects: 0, activeClaims: 1, unreadMessages: 1, retentionDays: 30 });
   });
 });

@@ -3,6 +3,10 @@
  * (naming the holder, so the caller can ask), unless the caller confirms its
  * change is independent with `allowOverlap`. Re-claiming a target you hold
  * renews it (new reason, new expiry) instead of stacking a second row.
+ *
+ * File, dir and symbol claims belong to the claimer's project (copied from its
+ * agent row, fixed at registration) and only meet claims of that project;
+ * resource claims are machine-wide (project NULL).
  */
 import { sweepDeadSessions } from '../agents/liveness';
 import type { HubContext } from '../context';
@@ -20,7 +24,7 @@ import {
 } from '../schemas';
 import { requireSession } from '../session';
 import { targetsOverlap } from './overlap';
-import { activeClaims, ownerView, type OwnerView } from './queries';
+import { activeClaims, ownerView, requireProjectForPaths, type OwnerView } from './queries';
 import { TOOL } from '../toolNames';
 
 export interface ClaimResult {
@@ -43,11 +47,12 @@ export function claimTarget(ctx: HubContext, input: ClaimInput): ClaimResult {
   const db = ctx.db();
   sweepDeadSessions(ctx);
   const now = ctx.now();
+  requireProjectForPaths(TOOL.claim, me.project, [input.target]);
   const key = targetKey(input.target);
   const expiresAt = EpochMs.parse(now + (input.ttl ?? DEFAULT_CLAIM_TTL_MS));
 
   return withImmediateTx(db, () => {
-    const active = activeClaims(db, now);
+    const active = activeClaims(db, now, me.project);
     const others = active
       .filter((c) => c.session_id !== me.session_id && targetsOverlap(c.target_key, input.target))
       .map((c) => ownerView(c, now, me.session_id));
@@ -72,8 +77,8 @@ export function claimTarget(ctx: HubContext, input: ClaimInput): ClaimResult {
     );
     if (renewed === 0) {
       db.prepare(
-        `INSERT INTO claims (id, session_id, target_key, target_kind, target_path, reason, created_at, expires_at)
-         VALUES (:id, :me, :key, :kind, :path, :reason, :now, :expires)`,
+        `INSERT INTO claims (id, session_id, target_key, target_kind, target_path, reason, created_at, expires_at, project)
+         VALUES (:id, :me, :key, :kind, :path, :reason, :now, :expires, :project)`,
       ).run({
         id: newClaimId(),
         me: me.session_id,
@@ -83,6 +88,7 @@ export function claimTarget(ctx: HubContext, input: ClaimInput): ClaimResult {
         reason: input.reason,
         now,
         expires: expiresAt,
+        project: input.target.kind === 'resource' ? null : me.project,
       });
     }
     return {

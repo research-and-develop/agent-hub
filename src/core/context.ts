@@ -66,6 +66,8 @@ export interface HubContext {
   location(): HubLocation;
   /** This cwd's common git dir and worktree root (read from disk; git only as fallback). */
   gitDirs(): GitDirs;
+  /** The git dirs of another folder (an edited file's), by the same finder; memoised per folder. */
+  gitDirsAt(dir: string): GitDirs;
   /** This cwd's project (the walk only, memoised); null outside a readable repo. */
   project(): ProjectId | null;
   db(): DatabaseSync;
@@ -108,6 +110,12 @@ export function createHubContext(opts: {
   let gitDirs: GitDirs | undefined;
   const findGitDirs = opts.findGitDirs ?? locateGitDirs;
   const resolveGitDirs = (): GitDirs => (gitDirs ??= findGitDirs(opts.cwd, opts.env));
+  const dirsAt = new Map<string, GitDirs>();
+  const resolveGitDirsAt = (dir: string): GitDirs => {
+    let found = dirsAt.get(dir);
+    if (!found) dirsAt.set(dir, (found = findGitDirs(dir, opts.env)));
+    return found;
+  };
   let project: { id: ProjectId | null } | undefined;
   const resolveProject = (): ProjectId | null => (project ??= { id: (opts.findProject ?? projectOf)(opts.cwd, opts.env) }).id;
   const resolve = (): HubLocation => {
@@ -131,6 +139,7 @@ export function createHubContext(opts: {
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,
     gitDirs: resolveGitDirs,
+    gitDirsAt: resolveGitDirsAt,
     project: resolveProject,
     db() {
       if (!db) {

@@ -35,6 +35,8 @@ describe('hub CLI', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain(`schema:   v${LATEST_SCHEMA_VERSION}`);
     expect(r.out).toContain('AGENT_HUB_DB');
+    expect(r.out).toContain('agents:   0 live, in 0 projects');
+    expect(r.out).toContain('keeps:    30 days');
   });
 
   it.each([true, false])('status names a leftover per-repo hub file (present: %s)', async (present) => {

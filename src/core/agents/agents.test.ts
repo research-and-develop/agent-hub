@@ -83,7 +83,7 @@ describe('liveness', () => {
     const sweeper = hub.agent({ isPidAlive: (pid) => pid !== 888 });
     const ended = sweepDeadSessions(sweeper);
     expect(new Set(ended)).toEqual(new Set([b.session.id, c.session.id])); // b: stale, c: pid gone
-    expect(listAgents(sweeper).map((x) => x.name)).toEqual(['a']);
+    expect(listAgents(sweeper).agents.map((x) => x.name)).toEqual(['a']);
   });
 
   it('a swept process revives its own session on its next heartbeat, same id and name', () => {
@@ -128,7 +128,7 @@ describe('list_agents', () => {
     const a = hub.agent();
     registerAgent(a, reg('a', 'refactoring comms'));
     registerAgent(hub.agent(), reg('b'));
-    expect(listAgents(a)).toEqual([
+    expect(listAgents(a).agents).toEqual([
       expect.objectContaining({ name: 'a', task: 'refactoring comms', you: true, claims: [] }),
       expect.objectContaining({ name: 'b', you: false }),
     ]);
@@ -140,7 +140,7 @@ describe('list_agents', () => {
     const id = registerAgent(a, reg('a', 'editing')).agent.session_id;
     const db = a.db();
     const age = (ms: number) => db.prepare('UPDATE agents SET started_at = :t WHERE session_id = :id').run({ t: a.now() - ms, id });
-    const view = () => listAgents(a)[0];
+    const view = () => listAgents(a).agents[0];
     age(HOOKS_EXPECTED_AFTER_MS - 1);
     expect(view()).toMatchObject({ delivery: 'pull', lastHook: null, hooksNeverRan: false });
     age(HOOKS_EXPECTED_AFTER_MS);
@@ -157,7 +157,7 @@ describe('list_agents', () => {
     codex.session.clientKind = 'codex';
     registerAgent(codex, reg('codex', 'editing'));
     idle.db().prepare('UPDATE agents SET started_at = started_at - :ms').run({ ms: HOOKS_EXPECTED_AFTER_MS });
-    expect(listAgents(idle).map((v) => [v.name, v.hooksNeverRan])).toEqual([
+    expect(listAgents(idle).agents.map((v) => [v.name, v.hooksNeverRan])).toEqual([
       ['codex', false],
       ['idle', false],
     ]);

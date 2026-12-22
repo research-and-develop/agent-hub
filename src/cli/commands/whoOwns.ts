@@ -10,7 +10,7 @@ export const whoOwns: CliCommand = {
   run({ values, positionals }, ctx, io) {
     const [raw, ...extra] = positionals;
     if (raw === undefined || extra.length > 0) throw new HubError('INVALID_INPUT', 'who-owns takes exactly one target.');
-    const result = owners(ctx, parseOrThrow(ClaimTargetString, raw, 'target'));
+    const result = owners(ctx, parseOrThrow(ClaimTargetString, raw, 'target'), 'hub who-owns');
     if (values.json) {
       io.out(JSON.stringify(result));
       return 0;

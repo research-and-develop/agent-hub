@@ -13,7 +13,9 @@
  *   nothing claimed, or not registered and unclaimed    → allow
  *
  * Paths compare case-insensitively on Windows (both sides lowercased before
- * `targetsOverlap`, which compares exactly), as do worktrees.
+ * `targetsOverlap`, which compares exactly), as do worktrees. Only claims of
+ * the edited file's project count (the same path in another repo is another
+ * file); worktrees of that project are then told apart.
  */
 import { z } from 'zod';
 
@@ -21,7 +23,7 @@ import { looksLive } from '../agents/liveness';
 import type { HubContext } from '../context';
 import { decodeRows } from '../db/rows';
 import { normalizeFsPath } from '../gitDirs';
-import { EpochMs, Pid, RepoPath, type ClaimTarget, type SessionId } from '../schemas';
+import { EpochMs, Pid, RepoPath, type ClaimTarget, type ProjectId, type SessionId } from '../schemas';
 import { targetsOverlap } from './overlap';
 import { HeldClaim } from './queries';
 
@@ -63,10 +65,18 @@ export interface GateOptions {
 /**
  * Unreleased, unexpired claims overlapping `file`: other holders only if they
  * look live; your own (`me`) regardless of your heartbeat (a sleeping session
- * still owns what it claimed). `here`: the real path of the worktree the edit
- * is in (`GitDirs.worktree`), to tell same-worktree holders apart.
+ * still owns what it claimed). `where`: the project and the real path of the
+ * worktree the edit is in (`GitDirs.worktree`), to tell same-worktree holders
+ * apart.
  */
-export function gateClaims(ctx: HubContext, file: RepoPath, me: SessionId | null, here: string, opts: GateOptions = {}): GateClaim[] {
+export function gateClaims(
+  ctx: HubContext,
+  file: RepoPath,
+  me: SessionId | null,
+  where: { project: ProjectId; worktree: string },
+  opts: GateOptions = {},
+): GateClaim[] {
+  const here = where.worktree;
   const foldCase = opts.foldCase ?? process.platform === 'win32';
   const now = ctx.now();
   const rows = decodeRows(
@@ -78,10 +88,10 @@ export function gateClaims(ctx: HubContext, file: RepoPath, me: SessionId | null
                 a.heartbeat_at AS agent_heartbeat_at, a.ended_at AS agent_ended_at, a.worktree AS agent_worktree
          FROM claims c JOIN agents a ON a.session_id = c.session_id
          WHERE c.released_at IS NULL AND c.expires_at > :now AND c.target_kind != 'resource'
-           AND (a.ended_at IS NULL OR c.session_id = :me)
+           AND c.project = :project AND (a.ended_at IS NULL OR c.session_id = :me)
          ORDER BY c.created_at`,
       )
-      .all({ now, me }),
+      .all({ now, me, project: where.project }),
     'claims',
   );
   const target: ClaimTarget = { kind: 'file', path: file };

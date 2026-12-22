@@ -10,6 +10,7 @@ import { claimTarget, releaseClaims } from '../../../core/claims/claim';
 import type { HubContext } from '../../../core/context';
 import { HubError } from '../../../core/errors';
 import { normalizeFsPath, type GitDirFinder } from '../../../core/gitDirs';
+import { projectFromDirs } from '../../../core/project';
 import { BranchName, ClaimInput, HarnessVersion, Pid, RegisterInput, ReleaseInput } from '../../../core/schemas';
 import { fakeGit, sharedHub } from '../../../core/testContext';
 import { ClaudePayload } from '../payloads';
@@ -22,6 +23,9 @@ const otherWorktree = normalizeFsPath(path.join(base, 'repo-wt2'));
 mkdirSync(path.join(repo, 'src', 'lib'), { recursive: true });
 mkdirSync(otherWorktree);
 writeFileSync(path.join(repo, 'src', 'lib', 'Auth.ts'), '');
+const repoY = normalizeFsPath(path.join(base, 'repo-y'));
+mkdirSync(path.join(repoY, 'src', 'lib'), { recursive: true });
+writeFileSync(path.join(repoY, 'src', 'lib', 'Auth.ts'), '');
 const junction = path.join(base, 'via-junction');
 const win = process.platform === 'win32';
 if (win) symlinkSync(repo, junction, 'junction');
@@ -39,10 +43,12 @@ const CLAUDE = Pid.parse(777);
 const isPidAlive = (p: number) => !dead.has(p);
 const git = (worktree: string) => fakeGit({ context: () => ({ worktree, branch: BranchName.parse('master'), head: null }) });
 const findGitDirs = () => ({ commonDir: path.join(repo, '.git'), worktree: repo });
+/** Agents register in the temp repo, the project the gate finds for its files. */
+const findProject = () => projectFromDirs(findGitDirs());
 
 /** A registered agent; `claude` links it to the Claude process the hooks run under. */
 function agent(name: string, opts: { claude?: boolean; worktree?: string } = {}) {
-  const ctx = hub.agent({ isPidAlive, git: git(opts.worktree ?? repo), findGitDirs });
+  const ctx = hub.agent({ isPidAlive, git: git(opts.worktree ?? repo), findGitDirs, findProject });
   if (opts.claude) {
     ctx.session.clientKind = 'claude-code';
     ctx.session.harness = { kind: 'claude-code', pid: CLAUDE, version: HarnessVersion.parse('2.1.352') };
@@ -204,7 +210,7 @@ describe('H5 edit gate', () => {
     agent('me', { claude: true });
     const deep = `src/${'d'.repeat(150)}/`;
     for (const n of ['a', 'b', 'c', 'd']) {
-      const ctx = hub.agent({ isPidAlive, git: git(repo), findGitDirs });
+      const ctx = hub.agent({ isPidAlive, git: git(repo), findGitDirs, findProject });
       registerAgent(ctx, RegisterInput.parse({ name: `${n}${'x'.repeat(47)}`, task: 't'.repeat(200) }));
       claimTarget(ctx, ClaimInput.parse({ target: deep, reason: '<r>'.repeat(66), allowOverlap: true }));
     }
@@ -215,5 +221,33 @@ describe('H5 edit gate', () => {
     expect(text).toContain('allowOverlap: true');
     expect(text).toMatch(/- \+\d more/);
     expect(text).toMatch(/expires in \d/);
+  });
+
+  describe('across projects', () => {
+    const dirsY = { commonDir: path.join(repoY, '.git'), worktree: repoY };
+    /** The gate's finder: a folder in repo-y belongs to Y, anything else to the main repo. */
+    const byFolder: GitDirFinder = (dir) => (normalizeFsPath(dir).startsWith(repoY) ? dirsY : findGitDirs());
+    const inY = (name: string) => {
+      const ctx = hub.agent({ isPidAlive, git: git(repoY), findGitDirs: () => dirsY, findProject: () => projectFromDirs(dirsY) });
+      registerAgent(ctx, RegisterInput.parse({ name, task: `${name}'s task` }));
+      return ctx;
+    };
+    const AUTH_Y = path.join(repoY, 'src', 'lib', 'Auth.ts');
+
+    it("a claim in one repo doesn't block the same path in another", () => {
+      agent('me', { claude: true });
+      claim(agent('alice'), 'src/lib/Auth.ts');
+      expect(gate({ file: AUTH_Y, cwd: repoY, gitDirs: byFolder }).decision).toBe('allow');
+    });
+
+    it("registered in one repo, editing a file in another: only that file's repo's claims count", () => {
+      agent('me', { claude: true }); // registered in the main repo
+      claim(agent('alice'), 'src/lib/Auth.ts'); // main repo: must not show up
+      claim(inY('bob'), 'src/lib/Auth.ts');
+      const { decision, text } = gate({ file: AUTH_Y, cwd: repoY, gitDirs: byFolder });
+      expect(decision).toBe('deny');
+      expect(text).toContain('`bob`');
+      expect(text).not.toContain('alice');
+    });
   });
 });

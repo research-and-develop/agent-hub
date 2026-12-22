@@ -55,6 +55,8 @@ export function registerAgent(ctx: HubContext, input: RegisterInput): RegisterRe
     pid: ctx.pid,
     harness: ctx.session.harness?.kind ?? null,
     harnessVersion: ctx.session.harness?.version ?? null,
+    // Fixed at registration: claims copy it from this row, not from a later cwd.
+    project: ctx.project(),
     now,
   };
 
@@ -72,15 +74,15 @@ export function registerAgent(ctx: HubContext, input: RegisterInput): RegisterRe
       db.prepare(
         `UPDATE agents SET name = :name, kind = :kind, task = :task, worktree = :worktree, branch = :branch,
            head_sha = :head, pid = :pid, heartbeat_at = :now, ended_at = NULL, harness = coalesce(:harness, harness),
-           harness_pid = :harnessPid, harness_version = coalesce(:harnessVersion, harness_version)
+           harness_pid = :harnessPid, harness_version = coalesce(:harnessVersion, harness_version), project = :project
          WHERE session_id = :id`,
       ).run({ ...fields, harnessPid: take.pid, id: mine.session_id });
     } else {
       id = newSessionId();
       db.prepare(
         `INSERT INTO agents (session_id, name, kind, pid, worktree, branch, head_sha, task, started_at, heartbeat_at,
-           harness, harness_pid, harness_version)
-         VALUES (:id, :name, :kind, :pid, :worktree, :branch, :head, :task, :now, :now, :harness, :harnessPid, :harnessVersion)`,
+           harness, harness_pid, harness_version, project)
+         VALUES (:id, :name, :kind, :pid, :worktree, :branch, :head, :task, :now, :now, :harness, :harnessPid, :harnessVersion, :project)`,
       ).run({ ...fields, harnessPid: take.pid, id });
     }
     if (!id) throw new HubError('INTERNAL', 'register produced no session id');

@@ -116,4 +116,16 @@ describe('hub agents / who-owns', () => {
     expect(none.out).toContain('Nobody has claimed src/x.ts');
     expect((await hubCli('who-owns')).code).toBe(1);
   });
+
+  it('who-owns outside any repo: a path names the CLI command, a resource answers', async () => {
+    const outside = async (...argv: string[]) => {
+      const io = bufferIo();
+      const code = await main(argv, hub.agent({ project: null }), io);
+      return { code, out: io.stdout.join('\n'), err: io.stderr.join('\n') };
+    };
+    const path = await outside('who-owns', 'src/x.ts');
+    expect(path.code).toBe(1);
+    expect(path.err).toContain('hub who-owns needs a git repository for path targets');
+    expect((await outside('who-owns', 'res:port/1')).code).toBe(0);
+  });
 });

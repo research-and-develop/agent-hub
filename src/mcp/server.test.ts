@@ -32,7 +32,7 @@ describe('agent-hub MCP server', () => {
     const client = await connect();
     const result = await client.callTool({ name: 'hub_status', arguments: {} });
     const [first] = result.content as { type: string; text: string }[];
-    expect(JSON.parse(first?.text ?? '')).toMatchObject({ dbPath: ':memory:', schemaVersion: LATEST_SCHEMA_VERSION, liveAgents: 0 });
+    expect(JSON.parse(first?.text ?? '')).toMatchObject({ dbPath: ':memory:', schemaVersion: LATEST_SCHEMA_VERSION, liveAgents: 0, liveProjects: 0, retentionDays: 30 });
   });
 
   it('a Claude Code client: AGENT_HUB_NAME registers at the handshake, linked to the Claude process', async () => {

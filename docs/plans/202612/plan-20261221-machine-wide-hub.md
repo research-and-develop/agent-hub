@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phase 0 done 2026-12-21; next: P1, P3 and R1.
+> reviewers in all). Phase 0, P1, P3 and R1 done 2026-12-21; next: P2 → P4 → J1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -142,8 +142,8 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Probe & storage | F0–F2 | `[x]` |
-| 1 | Project scoping | P1–P4 | `[ ]` |
-| 2 | Retention | R1 | `[ ]` |
+| 1 | Project scoping | P1–P4 | `[/]` |
+| 2 | Retention | R1 | `[x]` |
 | 3 | Joined by default | J1, S1, S2 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
@@ -301,7 +301,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 
 ## Phase 1 — Project scoping
 
-### `[ ]` P1 — Claims stay per project
+### `[x]` P1 — Claims stay per project
 - **Depends on:** F2
 - **Files:** `src/core/agents/register.ts` (writes `agents.project`), `src/core/claims/queries.ts`
   (`activeClaims(db, now, project)`), `claim.ts`, `whoOwns.ts` (`who_owns` and
@@ -320,7 +320,20 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   same claim from Y and from a NULL-project session; from a NULL-project session a path
   claim is refused with that code and text, a resource `who_owns` answers, and a mixed
   `check_conflicts` refuses naming the path targets. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-21. As planned, plus:
+  - `activeClaims(db, now, project)` for every scoped read; `allActiveClaims` for
+    `hub_list_agents`, which shows each agent's own claims (P3 regroups it);
+    `requireProjectForPaths(tool, project, targets)` gives the NOT_A_GIT_REPO text.
+  - `hub_who_owns` on an unclaimed target lists this project's live agents for a path,
+    and every live agent for a resource (a port is anyone's business). The CLI passes its
+    own label, so its error says `hub who-owns`.
+  - The gate finds the edited file's repo with `HubContext.gitDirsAt(dir)` (the same
+    finder on the file's folder, walk-only in hooks, memoised), then
+    `projectFromDirs`; a home-folder repo or no repo means no gate.
+  - `send.ts` scopes an `about` overlap by the sender's project for now; P2 adds the
+    cross-project rule.
+  - Tests: `claims/projectScope.test.ts` (new), cross-project cases in
+    `editGate.test.ts` and `gate.test.ts`, the CLI error in `commands.test.ts`.
 
 ### `[ ]` P2 — Messages across projects
 - **Depends on:** F2, P1
@@ -342,7 +355,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   names 10. Both gates green.
 - **Notes:**
 
-### `[ ]` P3 — Listing grouped by project
+### `[x]` P3 — Listing grouped by project
 - **Depends on:** F2
 - **Files:** `src/core/agents/list.ts` (+test; `hooksNeverRan` keeps its rule: a session
   whose task is still `AUTO_TASK` is never flagged, so auto-registered idle sessions
@@ -356,7 +369,14 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 - **Acceptance:** tests: 30 agents in 5 projects → other projects' agents are exactly one
   line each and the whole text is ≤ 4000 characters; both scopes; NULL-project caller;
   `hub_status` shows path, project count, schema and retention. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-21. `listAgents(ctx, scope)` returns `{ project, agents,
+  otherProjects? }`: this project's agents in full, every other live agent one string
+  `name — project — task` (task cut at 60, sorted by project then name, `(no repo)` for
+  NULL, `(you)` marks the caller). The tool trims full entries to name, kind, task,
+  branch, delivery, lastSeen, claims and flags only when set; 30 agents in 5 projects
+  fit (`src/mcp/listAgents.test.ts`). `hub agents --scope project`. Status gains
+  `liveProjects` and `retentionDays`; `core/retention.ts` (`retentionFromEnv`, used by
+  R1) and its env var are documented in the env table now.
 
 ### `[ ]` P4 — Sessions outside a repo
 - **Depends on:** F1, F2, P2
@@ -374,7 +394,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 
 ## Phase 2 — Retention
 
-### `[ ]` R1 — Prune ended sessions and old threads
+### `[x]` R1 — Prune ended sessions and old threads
 - **Depends on:** F2
 - **Files:** `src/core/agents/prune.ts` (new: `pruneOld(ctx, { budgetMs, yieldFn })`,
   time from `ctx.now()`; +test), `src/mcp/runtime.ts` (heartbeat timer calls it),
@@ -396,7 +416,18 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   goes after 1 day, one with a thread after
   30; env parsing (`0`, `-1`, `abc` → 30); the guard finds no call outside `runtime.ts`.
   Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-21. `pruneOld(ctx, { retentionDays, clock?, yieldFn? })`
+  in `core/agents/prune.ts`; the runtime calls it on every heartbeat tick (one run at a
+  time per process) and logs a bad `AGENT_HUB_RETENTION_DAYS` once at start. Batches of
+  100 rows per DELETE, in FK order, inside a transaction until 50 ms are spent; 1 s per
+  run. Difference from the plan, on purpose: sessions use one rule, "ended more than a
+  day ago and nothing references them". A session that sent, received or claimed
+  anything is referenced by those rows, which live for the retention period, so it is
+  kept as long; but once they are gone it goes at once, rather than 30 days after it
+  ended. Safe because a sweep stamps `ended_at` with the sweep time, so a session
+  ended during laptop sleep is never a day old when it wakes; a deleted row just means
+  the session registers again. Tests: `agents/prune.test.ts`, `retention.test.ts`, the
+  guard `no-prune-outside-runtime.test.ts`.
 
 ---
 

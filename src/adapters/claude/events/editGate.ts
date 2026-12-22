@@ -5,17 +5,22 @@
  * forward (ask the owner, or claim it yourself with allowOverlap). Overlaps
  * that don't block (a symbol claim, another worktree) let the edit through
  * with a note. The policy is core's (`claims/gate.ts`); this file finds the
- * path and words the answer.
+ * path and words the answer. The file's own repo decides which claims count
+ * (found by walking up from the file, never by git), not the session's cwd:
+ * an agent registered in one repo may edit a file in another.
  *
  * Best-effort: edits through Bash never pass here. Never emits "allow" (that
  * would skip Claude Code's own permission prompt).
  */
-import { editRepoPath } from '../../../core/claims/editPath';
+import path from 'node:path';
+
+import { editFullPath, editRepoPath } from '../../../core/claims/editPath';
 import { gateClaims, gateVerdict, type GateClaim } from '../../../core/claims/gate';
 import type { HubContext } from '../../../core/context';
 import { isHubError } from '../../../core/errors';
 import { inFuture } from '../../../core/format';
-import { targetKey, type RepoPath } from '../../../core/schemas';
+import { projectFromDirs } from '../../../core/project';
+import { targetKey, type ProjectId, type RepoPath } from '../../../core/schemas';
 import { TOOL } from '../../../core/toolNames';
 import { addContext, cleanUntrusted, denyTool, type HookOutput } from '../output';
 import type { PreToolUsePayload } from '../payloads';
@@ -85,10 +90,12 @@ export function noteText(file: RepoPath, others: GateClaim[], now: number): stri
   return fitted(head, others.map((c) => holderLine(c, now)), tail, SHOWN_MAX);
 }
 
-/** This cwd's worktree; null in a bare repo, or when AGENT_HUB_DB points at a hub from outside any repo. */
-function worktreeOf(ctx: HubContext): string | null {
+/** The edited file's project and worktree; null outside a repo, in a bare one, or in a home-folder repo. */
+function repoOf(ctx: HubContext, full: string): { project: ProjectId; worktree: string } | null {
   try {
-    return ctx.gitDirs().worktree;
+    const dirs = ctx.gitDirsAt(path.dirname(full));
+    const project = projectFromDirs(dirs);
+    return dirs.worktree === null || project === null ? null : { project, worktree: dirs.worktree };
   } catch (e) {
     if (isHubError(e) && e.code === 'NOT_A_GIT_REPO') return null;
     throw e;
@@ -100,12 +107,13 @@ export function editGate(call: ClaudeHookCall<PreToolUsePayload>): HookOutput | 
   if (!ctx || !GATED_TOOLS.has(payload.tool_name)) return null;
   const raw = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!raw) return null;
-  const worktree = worktreeOf(ctx);
-  if (worktree === null) return null;
-  const file = editRepoPath(payload.cwd, raw, worktree);
+  const full = editFullPath(payload.cwd, raw);
+  const where = full === null ? null : repoOf(ctx, full);
+  if (where === null) return null;
+  const file = editRepoPath(payload.cwd, raw, where.worktree);
   if (file === null) return null;
   const me = session?.agent.session_id ?? null;
-  const verdict = gateVerdict(gateClaims(ctx, file, me, worktree), me);
+  const verdict = gateVerdict(gateClaims(ctx, file, me, where), me);
   const now = ctx.now();
   switch (verdict.kind) {
     case 'allow':

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { registerAgent } from '../agents/register';
 import type { HubContext } from '../context';
 import { ClaimInput, RegisterInput, RepoPath, newSessionId, type SessionId } from '../schemas';
-import { sharedHub } from '../testContext';
+import { TEST_PROJECT, sharedHub } from '../testContext';
 import { claimTarget } from './claim';
 import { gateClaims, gateVerdict, type Gated } from './gate';
 import type { HeldClaim } from './queries';
@@ -16,6 +16,7 @@ afterEach(() => {
 
 const REPO = 'D:\\dev\\repo'; // where fakeGit registers agents
 const findGitDirs = () => ({ commonDir: 'D:\\dev\\repo\\.git', worktree: REPO });
+const HERE = { project: TEST_PROJECT, worktree: REPO };
 
 function agent(name: string): { ctx: HubContext; id: SessionId } {
   const ctx = hub.agent({ findGitDirs });
@@ -54,7 +55,7 @@ describe('gateClaims', () => {
     claim(me.ctx, 'src/a.ts');
     claim(alice.ctx, 'src/a.ts', true);
     me.ctx.db().prepare('UPDATE agents SET heartbeat_at = heartbeat_at - 600000').run();
-    const got = gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), me.id, REPO).map((g) => g.claim.agent_name);
+    const got = gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), me.id, HERE).map((g) => g.claim.agent_name);
     expect(got).toEqual(['me']);
   });
 
@@ -63,7 +64,7 @@ describe('gateClaims', () => {
     [false, []],
   ])('foldCase %s: a claim spelled in another case matches only when folding', (foldCase, want) => {
     claim(agent('alice').ctx, 'SRC/A.ts');
-    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, REPO, { foldCase }).map((g) => g.claim.agent_name)).toEqual(want);
+    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, HERE, { foldCase }).map((g) => g.claim.agent_name)).toEqual(want);
   });
 
   it('a symbol in the file and a dir above it overlap; a sibling file and a resource do not', () => {
@@ -72,7 +73,7 @@ describe('gateClaims', () => {
     claim(alice.ctx, 'src/');
     claim(alice.ctx, 'src/b.ts');
     claim(alice.ctx, 'res:db/src');
-    const got = gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, REPO).map((g) => g.claim.target_key);
+    const got = gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, HERE).map((g) => g.claim.target_key);
     expect(got).toHaveLength(2);
     expect(got).toContainEqual({ kind: 'symbol', path: 'src/a.ts', symbol: 'f' });
     expect(got).toContainEqual({ kind: 'dir', path: 'src' });
@@ -80,7 +81,15 @@ describe('gateClaims', () => {
 
   it("sameWorktree compares the holder's registered worktree with the edit's", () => {
     claim(agent('alice').ctx, 'src/a.ts'); // fakeGit registers in D:\dev\repo
-    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, REPO)[0]?.sameWorktree).toBe(true);
-    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, 'D:\\dev\\repo-wt2')[0]?.sameWorktree).toBe(false);
+    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, HERE)[0]?.sameWorktree).toBe(true);
+    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, { ...HERE, worktree: 'D:\\dev\\repo-wt2' })[0]?.sameWorktree).toBe(false);
+  });
+
+  it('only claims of the edited file\'s project count: the same path in another repo is another file', () => {
+    claim(agent('alice').ctx, 'src/a.ts');
+    const other = hub.agent({ project: 'D:\\dev\\other' });
+    registerAgent(other, RegisterInput.parse({ name: 'bob', task: 't' }));
+    claim(other, 'src/a.ts');
+    expect(gateClaims(hub.agent({ findGitDirs }), file('src/a.ts'), null, HERE).map((g) => g.claim.agent_name)).toEqual(['alice']);
   });
 });
