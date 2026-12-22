@@ -8,12 +8,16 @@
  *   recipient about the same target supersedes the older UNREAD ones, so an
  *   idle agent never works through a pile of outdated questions.
  * - Replying to a question closes it as "answered".
+ * - Any live agent on the machine can be addressed. A path `about` needs
+ *   both sides in the same project (paths are relative to a worktree); a
+ *   resource `about` (a port, a database) works across projects.
  */
 import { sweepDeadSessions } from '../agents/liveness';
 import { findLiveByName, getAgent, listLiveAgents } from '../agents/queries';
 import { targetsOverlap } from '../claims/overlap';
 import { activeClaims } from '../claims/queries';
 import type { HubContext } from '../context';
+import { projectDisplayName, sameProject } from '../project';
 import type { AgentRow, MessageRow } from '../db/rows';
 import { withImmediateTx } from '../db/tx';
 import { HubError } from '../errors';
@@ -33,6 +37,7 @@ import {
   type ThreadId,
 } from '../schemas';
 import { requireSession } from '../session';
+import { TOOL } from '../toolNames';
 import { getMessage } from './queries';
 
 interface Draft {
@@ -55,11 +60,30 @@ export interface SendResult {
   delivery: string;
 }
 
-function deliveryNote(to: AgentRow): string {
-  if (to.ended_at !== null) return `${to.name}'s session has ended; the message is stored but nobody may read it.`;
-  if (to.delivery === 'idle-wake') return `${to.name} is woken for questions when idle.`;
-  if (to.delivery === 'pull') return `${to.name} sees it the next time it checks its inbox.`;
-  return `${to.name} gets it during its current turn (${to.delivery}).`;
+function deliveryNote(me: AgentRow, to: AgentRow): string {
+  const where = sameProject(me.project, to.project) || (me.project === null && to.project === null) ? '' : ` (in ${to.project === null ? 'no repo' : projectDisplayName(to.project)})`;
+  const who = `${to.name}${where}`;
+  if (to.ended_at !== null) return `${who}'s session has ended; the message is stored but nobody may read it.`;
+  if (to.delivery === 'idle-wake') return `${who} is woken for questions when idle.`;
+  if (to.delivery === 'pull') return `${who} sees it the next time it checks its inbox.`;
+  return `${who} gets it during its current turn (${to.delivery}).`;
+}
+
+/** Names shown when a recipient isn't found. */
+export const UNKNOWN_NAME_LIST_MAX = 10;
+
+function unknownName(me: AgentRow, name: string, live: AgentRow[]): HubError {
+  const others = live.filter((a) => a.session_id !== me.session_id);
+  const ordered = [...others.filter((a) => sameProject(a.project, me.project)), ...others.filter((a) => !sameProject(a.project, me.project))];
+  const shown = ordered.slice(0, UNKNOWN_NAME_LIST_MAX).map((a) => a.name);
+  const more = ordered.length - shown.length;
+  const list = shown.length === 0 ? 'none besides you' : `${shown.join(', ')}${more > 0 ? ` +${more} more (${TOOL.listAgents})` : ''}`;
+  return new HubError('NOT_FOUND', `No live agent is named "${name}". Live agents: ${list}.`);
+}
+
+/** A path is relative to a worktree, so a path `about` only means something inside one project. */
+function aboutAllowed(me: AgentRow, to: AgentRow, about: ClaimTarget | undefined): boolean {
+  return about === undefined || about.kind === 'resource' || sameProject(me.project, to.project);
 }
 
 /** Insert one message from `me`. Must run inside withImmediateTx. */
@@ -67,7 +91,7 @@ function insertMessage(ctx: HubContext, me: AgentRow, d: Draft): { id: MessageId
   const db = ctx.db();
   const now = ctx.now();
   const aboutKey = d.about ? targetKey(d.about) : null;
-  // P2 adds the cross-project rule for `about`; until then the sender's project scopes it.
+  // A path `about` is same-project by now (aboutAllowed); a resource matches machine-wide.
   const overlapping = d.about ? activeClaims(db, now, me.project).filter((c) => d.about && targetsOverlap(c.target_key, d.about)) : [];
   const aboutClaim =
     overlapping.find((c) => c.session_id === d.to.session_id) ?? overlapping.find((c) => c.session_id === me.session_id) ?? overlapping[0];
@@ -112,14 +136,18 @@ export function sendMessage(ctx: HubContext, input: SendMessageInput): SendResul
   sweepDeadSessions(ctx);
   const db = ctx.db();
   const to = findLiveByName(db, input.to);
-  if (!to) {
-    const live = listLiveAgents(db).filter((a) => a.session_id !== me.session_id).map((a) => a.name);
-    throw new HubError('NOT_FOUND', `No live agent is named "${input.to}". Live agents: ${live.length ? live.join(', ') : 'none besides you'}.`);
-  }
+  if (!to) throw unknownName(me, input.to, listLiveAgents(db));
   if (to.session_id === me.session_id) throw new HubError('INVALID_INPUT', 'You cannot send a message to yourself.');
-  const head = ctx.git.context()?.head ?? null;
+  if (!aboutAllowed(me, to, input.about)) {
+    throw new HubError(
+      'INVALID_INPUT',
+      `"about" names a path, and ${to.name} works in ${to.project === null ? 'no repo' : projectDisplayName(to.project)}, not your project: paths only mean something inside one repo. Drop "about", put the path in the body, or use a resource target (res:…).`,
+    );
+  }
+  // Staleness compares the sender's HEAD with the recipient's repo: only worth it within one project.
+  const head = sameProject(me.project, to.project) ? (ctx.git.context()?.head ?? null) : null;
   const sent = withImmediateTx(db, () => insertMessage(ctx, me, { ...input, to, head }));
-  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery: deliveryNote(to) };
+  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery: deliveryNote(me, to) };
 }
 
 export function replyToMessage(ctx: HubContext, input: ReplyInput): SendResult & { closedQuestion: boolean } {
@@ -131,27 +159,32 @@ export function replyToMessage(ctx: HubContext, input: ReplyInput): SendResult &
     throw new HubError('NOT_FOUND', `No message ${input.to} addressed to or sent by you.`);
   }
   const otherId = original.from_session === me.session_id ? original.to_session : original.from_session;
-  const other = getAgent(db, otherId);
-  if (!other) throw new HubError('INTERNAL', 'message party has no agent row');
+  const before = getAgent(db, otherId);
   const kind = input.kind ?? 'notice';
   const now = ctx.now();
-  const head = ctx.git.context()?.head ?? null;
+  const head = before && sameProject(me.project, before.project) ? (ctx.git.context()?.head ?? null) : null;
+  const gone = () => new HubError('NOT_FOUND', `No message ${input.to} addressed to or sent by you.`);
 
   return withImmediateTx(db, () => {
+    // Re-read inside the lock: retention may have removed the thread since the check above.
+    const current = getMessage(db, original.id);
+    const other = current ? getAgent(db, otherId) : null;
+    if (!current || !other) throw gone();
+    const about = current.about_key ?? undefined;
     const sent = insertMessage(ctx, me, {
       to: other,
       kind,
       body: input.body,
       wait: input.wait,
-      about: original.about_key ?? undefined,
-      replyTo: original,
+      about: aboutAllowed(me, other, about) ? about : undefined,
+      replyTo: current,
       head,
     });
-    const answeringQuestion = original.to_session === me.session_id && original.kind === 'question' && original.closed_at === null;
+    const answeringQuestion = current.to_session === me.session_id && current.kind === 'question' && current.closed_at === null;
     if (answeringQuestion) {
-      db.prepare("UPDATE messages SET closed_at = :now, closed_reason = 'answered', read_at = coalesce(read_at, :now) WHERE id = :id").run({ now, id: original.id });
+      db.prepare("UPDATE messages SET closed_at = :now, closed_reason = 'answered', read_at = coalesce(read_at, :now) WHERE id = :id").run({ now, id: current.id });
     }
-    return { messageId: sent.id, threadId: sent.threadId, to: other.name, kind, superseded: 0, delivery: deliveryNote(other), closedQuestion: answeringQuestion };
+    return { messageId: sent.id, threadId: sent.threadId, to: other.name, kind, superseded: 0, delivery: deliveryNote(me, other), closedQuestion: answeringQuestion };
   });
 }
 

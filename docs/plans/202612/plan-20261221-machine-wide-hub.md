@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phase 0, P1, P3 and R1 done 2026-12-21; next: P2 → P4 → J1.
+> reviewers in all). Phase 0, P1, P3, R1 (2026-12-21) and P2 (2026-12-22) done; next: P4 → J1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -335,7 +335,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   - Tests: `claims/projectScope.test.ts` (new), cross-project cases in
     `editGate.test.ts` and `gate.test.ts`, the CLI error in `commands.test.ts`.
 
-### `[ ]` P2 — Messages across projects
+### `[x]` P2 — Messages across projects
 - **Depends on:** F2, P1
 - **Files:** `src/core/messages/send.ts` (re-read the original inside the reply
   transaction; NOT_FOUND if gone), `ask.ts`, `views.ts`, `staleness.ts`, `inbox.ts`,
@@ -353,7 +353,17 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   auto-named holder's questions and another project's questions are not inherited; an
   explicit same-project name inherits as today; with 30 live agents the NOT_FOUND text
   names 10. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22. As planned, plus:
+  - The sender's HEAD is resolved only for a same-project recipient (send and reply), so
+    a cross-project send spawns no git either, not just the view.
+  - A reply inherits the original's `about` only where `aboutAllowed` (resource, or
+    same project); the re-read inside the transaction also re-reads the other party.
+  - `inheritQuestions(ctx, { id, name, project, explicit })` in `agents/inherit.ts`;
+    `register` passes `explicit: true` until J1 passes the real kind. Outside any repo
+    nothing is inherited.
+  - The delivery note says `b (in y) …` or `(in no repo)`.
+  - Tests: `messages/crossProject.test.ts` (inheritance cases included, rather than a
+    separate `inherit.test.ts`).
 
 ### `[x]` P3 — Listing grouped by project
 - **Depends on:** F2

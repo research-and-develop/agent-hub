@@ -2,24 +2,20 @@
  * register: claim a name (the address other agents use) for this process's
  * session, or update the name/task of the session it already has.
  *
- * Open questions addressed to an ENDED session that held the same name move
- * to the new session — an agent restarted under its name still gets asked.
- * Notices do not follow; they were FYIs to a session that is gone. The moved
- * questions rewind the caller's delivery cursors, so hooks show them again.
+ * Open questions addressed to an ENDED session that held the same explicit
+ * name in the same project move to the new session (`inherit.ts`).
  *
  * Register and revive also write the harness link (`harness.ts`): one live
  * row per harness process.
  */
-import { z } from 'zod';
-
 import { HubError } from '../errors';
 import type { HubContext } from '../context';
 import { withImmediateTx } from '../db/tx';
-import { AgentKind, MessageSeq, TaskSummary, newSessionId, type AgentName, type RegisterInput, type SessionId } from '../schemas';
-import { decodeRows, type AgentRow } from '../db/rows';
+import { AgentKind, TaskSummary, newSessionId, type AgentName, type RegisterInput } from '../schemas';
+import type { AgentRow } from '../db/rows';
 import { formatAge } from '../format';
-import { rewindCursors, seqBefore } from '../messages/cursors';
 import { takeHarnessPid } from './harness';
+import { inheritQuestions } from './inherit';
 import { sweepDeadSessions } from './liveness';
 import { findLiveByName, getAgent } from './queries';
 import { TOOL } from '../toolNames';
@@ -87,37 +83,13 @@ export function registerAgent(ctx: HubContext, input: RegisterInput): RegisterRe
     }
     if (!id) throw new HubError('INTERNAL', 'register produced no session id');
 
-    const inherited = inheritQuestions(ctx, id, input.name);
+    const inherited = inheritQuestions(ctx, { id, name: input.name, project: fields.project, explicit: true });
     ctx.session.id = id;
     ctx.session.linked = take.pid !== null;
     const agent = getAgent(db, id);
     if (!agent) throw new HubError('INTERNAL', 'registered session vanished');
     return { agent, renamed: mine !== null && mine.name !== input.name, inherited };
   });
-}
-
-const Moved = z.object({ seq: MessageSeq });
-
-/** Inside register's transaction: move open questions from ended holders of the name; rewind the cursors. */
-function inheritQuestions(ctx: HubContext, id: SessionId, name: AgentName): number {
-  const db = ctx.db();
-  const moved = decodeRows(
-    Moved,
-    db
-      .prepare(
-        `UPDATE messages SET to_session = :id
-         WHERE to_session IN (SELECT session_id FROM agents WHERE name = :name AND ended_at IS NOT NULL)
-           AND from_session <> :id AND kind = 'question' AND closed_at IS NULL AND read_at IS NULL
-           AND (wait_until IS NULL OR wait_until > :now)
-         RETURNING rowid AS seq`,
-      )
-      .all({ id, name, now: ctx.now() }),
-    'messages',
-  );
-  if (moved.length === 0) return 0;
-  const lowest = MessageSeq.parse(Math.min(...moved.map((m) => m.seq)));
-  rewindCursors(db, id, seqBefore(lowest));
-  return moved.length;
 }
 
 /** The task recorded when AGENT_HUB_NAME auto-registers before `register` was called. */

@@ -4,13 +4,16 @@
  *
  * Git is consulted only for OPEN messages with a path target and a sender
  * HEAD, and each (head, path) pair once per batch — a digest must stay
- * cheap enough to run on every tool call's inbox hint.
+ * cheap enough to run on every tool call's inbox hint — and only when sender
+ * and recipient share a project: the sender's HEAD means nothing in another
+ * repo, and two sessions outside any repo share none.
  */
 import { z } from 'zod';
 
 import { namesBySession } from '../agents/queries';
 import { targetPath } from '../claims/overlap';
 import type { HubContext } from '../context';
+import { sameProject } from '../project';
 import { decodeRows, type MessageRow } from '../db/rows';
 import { ago, iso } from '../format';
 import { ClaimId, EpochMs, messageSubject, targetKey, type DeliveryState, type SessionId } from '../schemas';
@@ -61,13 +64,14 @@ export function buildViews(ctx: HubContext, rows: MessageRow[], me: SessionId): 
 
   return rows.map((r) => {
     const path = r.about_key ? targetPath(r.about_key) : null;
+    const sender = agents.get(r.from_session);
+    const oneRepo = sameProject(sender?.project ?? null, agents.get(r.to_session)?.project ?? null);
     let commitsSince: number | null = null;
-    if (r.closed_at === null && path && r.sender_head) {
+    if (r.closed_at === null && path && r.sender_head && oneRepo) {
       const cacheKey = `${r.sender_head}:${path}`;
       if (!gitCache.has(cacheKey)) gitCache.set(cacheKey, ctx.git.commitsTouchingSince(r.sender_head, [path]));
       commitsSince = gitCache.get(cacheKey) ?? null;
     }
-    const sender = agents.get(r.from_session);
     const staleness = deliveryState({
       kind: r.kind,
       closedReason: r.closed_reason,
