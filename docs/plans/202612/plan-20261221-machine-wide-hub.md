@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), Phase 3 (J1, S1, S2) done 2026-12-22; next: V1 (human gate), then D1.
+> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), Phase 3 (J1, S1, S2) done 2026-12-22; V1 done 2026-12-22 (hook p95 a known, accepted miss); next: D1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -589,7 +589,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 
 ## Phase 4 — Live verification & docs
 
-### `[ ]` V1 — Two repos and a folder (human gate)
+### `[x]` V1 — Two repos and a folder (human gate)
 - **Depends on:** all above
 - **Steps:** after `hub install claude` (user scope), sessions in repo X, repo Y and a
   non-repo folder, manual mode: (1) all three auto-registered, no approval prompt for any
@@ -600,7 +600,33 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   against the per-repo baseline (67 ms median, 2026-12-21); accept p95 ≤ 150 ms; and a
   `hub_list_agents` call with 30 live agents (the sweep checks every pid) under 100 ms.
 - **Acceptance:** each step recorded pass/fail with version and date.
-- **Notes:**
+- **Notes:** done 2026-12-22, one miss accepted by the user: hook p95 in (7). Rerun it when
+  the machine is quiet. (Claude Code 2.1.355, node 24.18.0, Windows 11 10.0.26300).
+  - Real user-scope install, 2026-12-22: MCP server connected, 6 hooks and the allow rule
+    added, the user's own hook and rules kept.
+  - (1)-(5) pass, 2026-12-22, manual mode, sessions in `repo-x`, `repo-y` and a plain
+    folder; checked in the DB, the files and all three transcripts:
+    - (1) joined as `repo-x-1`, `repo-y-1`, `plain-1` without being asked; no approval
+      prompt for `hub_list_agents`, `hub_ask`, `hub_inbox`, `hub_reply` or `hub_claim`
+      (the only ones called). Claude Code's own edit prompts appeared, as expected.
+    - (2) idle `repo-y-1` was woken 0.6 s after the question; answered in 6.1 s.
+    - (3) `plain-1` asked idle `repo-x-1`: woken after 0.3 s, answered in 3.9 s.
+    - (4) both hold `src/a.ts`, one claim per project, `overlapping: []`; both edits
+      went through.
+    - (5) `hub agents` groups by project, the folder session under "(no repo)".
+  - Seen: `claude mcp get` starts the server, which leaves a short-lived, already ended
+    `agent-hub-1` row; the 1-day rule for sessions that did nothing removes it.
+  - (6) pass, 2026-12-22: `hub status` names `.git/agent-hub.db` as a leftover.
+  - (7) 2026-12-22, `npm run bench:hook -- --servers 20` (new option: real `dist/mcp.js`
+    processes on the bench DB). `hub_list_agents` with 30 live agents: pass, median
+    1.3-3.0 ms, p95 at most 3.8 ms. Hook p95 at most 150 ms: **not reliably met**. Edit
+    gate p95 in four runs: 160.8, 110.1, 184.0, 157.0 ms (hook with a DB 133.8, 102.3,
+    197.5, 152.7). Windows Defender was using about 1.6 cores just before the fourth.
+    The machine was noisy: bare node alone had a median of 40-65 ms against 33 ms on
+    2026-12-21. Interleaved runs show no measurable cost from this plan: pre-plan hook
+    (`eede688`) against today's, 84.4 / 83.5 ms median for post-tool-use, 84.3 / 88.6 for
+    the gate; quiet DB against one with 20 servers, gate median 96.5 / 103.7 ms, p95
+    202.1 / 217.4.
 
 ### `[ ]` D1 — Documentation
 - **Depends on:** V1
