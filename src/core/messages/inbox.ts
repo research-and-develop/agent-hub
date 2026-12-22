@@ -66,7 +66,7 @@ export function readInbox(ctx: HubContext): InboxDigest {
       state: mineViews[i]?.state ?? 'live',
     })),
     hint: messages.length
-      ? `Read full text with ${TOOL.readMessages}; answer questions with ${TOOL.reply} (as of the repo NOW — say which commit).`
+      ? `Read full text with ${TOOL.readMessages}; answer questions with ${TOOL.reply} (against your code as it is NOW — say which commit).`
       : 'Nothing needs you.',
   };
 }

@@ -1,6 +1,6 @@
 /**
  * Entry point of dist/mcp.js — a stdio MCP server. Each agent starts its own
- * process; all of them share the repo's hub DB file. stdout is the protocol
+ * process; all of them share the machine's hub DB file. stdout is the protocol
  * channel, so this file (and everything it imports) logs to stderr only.
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';

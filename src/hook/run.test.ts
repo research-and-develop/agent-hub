@@ -132,7 +132,7 @@ describe('every path fails open', () => {
     expectContract(h.writes);
   });
 
-  it('no hub file yet (machine location, nothing there) → the register nudge, nothing created', async () => {
+  it('no hub file yet (machine location, nothing there) → how the session joins, nothing created', async () => {
     const machine = resolveHubLocation({ cwd: process.cwd(), env: {} }).path;
     const h = harness(startup, {
       env: {},
@@ -140,7 +140,7 @@ describe('every path fails open', () => {
     });
     await h.run(['claude', 'session-start']);
     expectContract(h.writes);
-    expect(h.writes[0]).toContain('this session is not registered');
+    expect(h.writes[0]).toContain('gives this session a default name as it starts');
     expect(existsSync(machine)).toBe(false);
   });
 

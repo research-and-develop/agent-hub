@@ -22,7 +22,7 @@ import type { CliIo } from './io';
 export const COMMANDS: readonly CliCommand[] = [status, agents, whoOwns, wait, install, uninstall];
 
 function usage(io: CliIo): void {
-  io.out(`agent-hub ${HUB_VERSION} — coordination hub for agents sharing a repo\n`);
+  io.out(`agent-hub ${HUB_VERSION} — coordination hub for the coding agents on this machine\n`);
   io.out('usage: hub <command> [options]\n');
   for (const c of COMMANDS) io.out(`  ${c.name.padEnd(10)} ${c.summary}`);
   io.out('\n  --help     show this help\n  --version  print the version');

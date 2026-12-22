@@ -7,7 +7,9 @@ import type { HubContext } from '../../../core/context';
 import { advanceCursor, readCursor } from '../../../core/messages/cursors';
 import { sendMessage } from '../../../core/messages/send';
 import { ClaimInput, HarnessVersion, MessageSeq, Pid, RegisterInput, SendMessageInput } from '../../../core/schemas';
+import { requireSession } from '../../../core/session';
 import { sharedHub } from '../../../core/testContext';
+import { TOOL } from '../../../core/toolNames';
 import { SessionStartPayload } from '../payloads';
 import type { ClaudeHookCall } from './index';
 import { SESSION_START_MAX, sessionStart } from './sessionStart';
@@ -61,6 +63,16 @@ describe('H1 SessionStart: re-orient a registered session', () => {
     expect(text.length).toBeLessThanOrEqual(SESSION_START_MAX);
   });
 
+  it('a default-named session: its name, and how to rename and describe its task', () => {
+    const mcp = hub.agent({ defaultNames: true });
+    mcp.session.clientKind = 'claude-code';
+    mcp.session.harness = { kind: 'claude-code', pid: CLAUDE, version: HarnessVersion.parse('2.1.353') };
+    requireSession(mcp);
+    expect(run('startup')).toBe(
+      'agent-hub: you are `repo-1`, a default name, holding no claims. Inbox: nothing unread. To rename yourself and say what you work on, call hub_register with a name and a one-line task.',
+    );
+  });
+
   it('nothing held, nothing unread', () => {
     claudeSession('quiet');
     expect(run('compact')).toBe('agent-hub: you are `quiet` (task: "splitting listForApiFeed.ts"), holding no claims. Inbox: nothing unread.');
@@ -103,32 +115,74 @@ describe('H1 SessionStart: re-orient a registered session', () => {
   });
 });
 
-describe('H1 SessionStart: nudge an unregistered session', () => {
-  it('no session: register before editing, and who is live here (their tasks framed)', () => {
+describe('H1 SessionStart: a session with no row yet', () => {
+  const OFF = { AGENT_HUB_AUTO_REGISTER: '0' };
+
+  it('auto-registration on: a default name comes with the first hub reply, never "register first"', () => {
     const other = hub.agent();
     registerAgent(other, RegisterInput.parse({ name: 'fix', task: 'fixing <receivables>' }));
     const text = run('startup') ?? '';
     expect(text).toBe(
-      'agent-hub: this session is not registered. Before editing, call hub_register with your name (your session name) and a one-line task. ' +
+      'agent-hub gives this session a default name (`repo-<n>`) as it starts; your first hub tool reply shows it. ' +
+        'To use your own name and say what you work on, call hub_register with a name and a one-line task. ' +
         'Live here: `fix` ("fixing &lt;receivables>").',
     );
-    expect(text).not.toMatch(/you are/);
+    expect(text).not.toMatch(/you are|first,|before editing/i);
   });
 
-  it('AGENT_HUB_NAME set but no row yet (the MCP server is still starting): never claims you are registered', () => {
-    const text = run('startup', { env: { AGENT_HUB_NAME: 'Public-API' } }) ?? '';
-    expect(text).toBe(
-      'agent-hub should register you as `public-api` (AGENT_HUB_NAME). Call hub_register with name `public-api` and a one-line task before editing; that also fixes a name conflict. Live here: no other agents.',
+  it('auto-registration off: register before editing', () => {
+    expect(run('startup', { env: OFF })).toBe(
+      'agent-hub: this session is not registered. Before editing, call hub_register with your name (your session name) and a one-line task. Live here: no other agents.',
     );
   });
 
-  it('the nudge stays under 600 characters with many long-named live agents', () => {
+  it('AGENT_HUB_NAME set: that name comes with the first hub reply, never "you are registered"', () => {
+    const text = run('startup', { env: { AGENT_HUB_NAME: 'Public-API', ...OFF } }) ?? '';
+    expect(text).toBe(
+      'agent-hub registers you as `public-api` (AGENT_HUB_NAME) as it starts; your first hub tool reply confirms it. ' +
+        'Call hub_register with a name and a one-line task to say what you work on, or if the name is taken. Live here: no other agents.',
+    );
+  });
+
+  it('outside a repo the default name comes from the folder', () => {
+    expect(run('startup', { hook: hub.agent({ project: null, cwd: 'C:\\Users\\me\\scratch' }) })).toContain('a default name (`scratch-<n>`)');
+  });
+
+  it("live here: this project's agents, then a count of the others", () => {
+    registerAgent(hub.agent(), RegisterInput.parse({ name: 'mine', task: 't' }));
+    for (const [name, project] of [['a', 'D:\\dev\\x'], ['b', 'D:\\dev\\y'], ['c', null]] as const) {
+      registerAgent(hub.agent({ project }), RegisterInput.parse({ name, task: 't' }));
+    }
+    expect(run('startup')).toContain('Live here: `mine` ("t"); 3 more elsewhere (hub_list_agents).');
+    registerAgent(hub.agent({ project: 'D:\\dev\\x' }), RegisterInput.parse({ name: 'd', task: 't' }));
+    expect(run('startup', { hook: hub.agent({ project: 'D:\\dev\\z' }) })).toContain('Live here: no other agents; 5 more elsewhere (hub_list_agents).');
+  });
+
+  it('30 agents in 5 projects stay under 600 characters', () => {
+    for (let i = 0; i < 30; i++) {
+      const project = i % 5 === 0 ? undefined : `D:\\dev\\p${i % 5}`;
+      registerAgent(hub.agent(project ? { project } : {}), RegisterInput.parse({ name: `${'n'.repeat(44)}-${i}`, task: 't'.repeat(200) }));
+    }
+    const text = run('startup') ?? '';
+    expect([...text].length).toBeLessThanOrEqual(SESSION_START_MAX);
+    expect(text).toMatch(/\+\d+ more; 24 more elsewhere \(hub_list_agents\)\.$/); // fewer names, never a cut count
+  });
+
+  it('names tools only through TOOL and forbids nothing', () => {
+    for (const env of [{}, OFF, { AGENT_HUB_NAME: 'x' }]) {
+      const text = run('startup', { env }) ?? '';
+      expect(text).not.toMatch(/do not use|never use|instead of SendMessage|forbidden/i);
+      for (const [name] of text.matchAll(/hub_\w+/g)) expect(Object.values(TOOL) as string[]).toContain(name);
+    }
+  });
+
+  it('the note stays under 600 characters with many long-named live agents: fewer names, no cut', () => {
     for (let i = 0; i < 7; i++) {
       registerAgent(hub.agent(), RegisterInput.parse({ name: `${'n'.repeat(46)}-${i}`, task: 't'.repeat(200) }));
     }
     const text = run('startup', { env: { AGENT_HUB_NAME: 'x'.repeat(48) } }) ?? '';
-    expect([...text].length).toBe(SESSION_START_MAX);
-    expect(text.endsWith('…')).toBe(true);
+    expect([...text].length).toBeLessThanOrEqual(SESSION_START_MAX);
+    expect(text).toMatch(/ \+\d+ more\.$/);
   });
 
   it('a dead or stale agent is not listed as live', () => {
@@ -137,8 +191,11 @@ describe('H1 SessionStart: nudge an unregistered session', () => {
     expect(run('startup', { hook: hub.agent({ isPidAlive: (p) => p !== dead.pid }) })).toContain('Live here: no other agents.');
   });
 
-  it('no hub file yet: the nudge, without a live list', () => {
+  it('no hub file yet: how it joins, without a name preview or a live list', () => {
     expect(run('startup', { noHub: 'missing' })).toBe(
+      'agent-hub gives this session a default name as it starts; your first hub tool reply shows it. To use your own name and say what you work on, call hub_register with a name and a one-line task.',
+    );
+    expect(run('startup', { noHub: 'missing', env: OFF })).toBe(
       'agent-hub: this session is not registered. Before editing, call hub_register with your name (your session name) and a one-line task.',
     );
   });

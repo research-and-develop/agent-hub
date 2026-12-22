@@ -126,6 +126,6 @@ export const locateGitDirs: GitDirFinder = (cwd, env) => {
 export function notAGitRepo(cwd: string): HubError {
   return new HubError(
     'NOT_A_GIT_REPO',
-    `"${cwd}" is not inside a git repository, so there is no hub to join. Run from the repo, or set AGENT_HUB_DB.`,
+    `"${cwd}" is not inside a git repository agent-hub can read, so it has no project: file and symbol claims need one. Messages and res:… claims work anywhere; for files, run from the repo.`,
   );
 }

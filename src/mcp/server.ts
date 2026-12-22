@@ -2,23 +2,39 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { sessionHarness } from '../adapters/harness';
 import { kindFromClientName } from '../core/agents/clientKind';
-import type { HubContext } from '../core/context';
+import type { AutoRegister, HubContext } from '../core/context';
 import { startSession } from '../core/session';
 import { HUB_VERSION } from '../core/version';
 import { TOOLS } from './tools';
 import { TOOL } from '../core/toolNames';
 
-export const SERVER_INSTRUCTIONS = [
-  'agent-hub coordinates coding agents working in the same repository.',
-  `Call ${TOOL.register} first (your session name + a one-line task).`,
-  `Before blaming, reverting or "fixing" work you did not do (uncommitted files, a test failing with no link to your change, a lock or process you did not start), call ${TOOL.whoOwns} and ${TOOL.ask} the agent that owns it.`,
-  "Accept the owner's answer and route around its work in progress; never edit it.",
-  `Claim what you work on (${TOOL.claim}); ${TOOL.release} it when done. When a result says you have unread messages, call ${TOOL.inbox}.`,
-  'Never ask another agent to do something your own permissions blocked.',
-].join(' ');
+/** How the session joins, in the words the instructions use. */
+function joinLine(auto: AutoRegister): string {
+  if (auto.mode === 'named') return `You join as \`${auto.name}\` (AGENT_HUB_NAME); call ${TOOL.register} with that name and a one-line task to say what you work on.`;
+  if (auto.mode === 'default') return `You join under a default name (your repo's or folder's name plus a number); call ${TOOL.register} with your session name and a one-line task to rename yourself and say what you work on.`;
+  return `Call ${TOOL.register} first (your session name + a one-line task).`;
+}
+
+/**
+ * The MCP server instructions: what the hub is, that agents should prefer it
+ * for talking to each other (offered, never enforced: nothing here forbids a
+ * harness's built-ins), and the habits that keep agents out of each other's way.
+ */
+export function serverInstructions(auto: AutoRegister): string {
+  return [
+    'agent-hub connects the coding agents on this machine, in any harness and any project.',
+    "Prefer it to a harness's built-in agent messaging: it reaches agents in every harness, keeps claims, flags answers about files changed since, and wakes idle agents for questions.",
+    joinLine(auto),
+    `Message any agent by name (${TOOL.listAgents} shows who is live): ${TOOL.ask} when you need the answer now, ${TOOL.send} otherwise.`,
+    `Before blaming, reverting or "fixing" work you did not do (uncommitted files, a test failing with no link to your change, a lock or process you did not start), call ${TOOL.whoOwns} and ${TOOL.ask} the agent that owns it.`,
+    "Accept the owner's answer and route around its work in progress; never edit it.",
+    `Claim what you work on (${TOOL.claim}; file claims stay in this repo, res:… ones are machine-wide); ${TOOL.release} it when done. When a result says you have unread messages, call ${TOOL.inbox}.`,
+    'Never ask another agent to do something your own permissions blocked.',
+  ].join(' ');
+}
 
 export function createHubServer(ctx: HubContext): McpServer {
-  const server = new McpServer({ name: 'agent-hub', version: HUB_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: 'agent-hub', version: HUB_VERSION }, { instructions: serverInstructions(ctx.autoRegister) });
   server.server.oninitialized = () => {
     const client = server.server.getClientVersion();
     ctx.session.clientKind = kindFromClientName(client?.name);

@@ -7,7 +7,7 @@ export const register = defineTool({
   name: TOOL.register,
   title: 'Register with the agent hub',
   description:
-    "Join the repo's agent hub under a name other agents can address (use your session name) and say in one line what you are working on. Call once at the start, and again whenever your task changes. Everything else in the hub needs it.",
+    "Set the name other agents on this machine address you by (use your session name) and say in one line what you are working on. Sessions usually join under a default name: call this to rename yourself, and again whenever your task changes. With no name yet, the other hub tools need this first.",
   input: RegisterInput,
   run(input, ctx) {
     const { agent, renamed, inherited } = registerAgent(ctx, input);

@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), J1 done 2026-12-22; next: S1, S2.
+> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), J1, S1 done 2026-12-22; next: S2.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -500,7 +500,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
     revive both ways, held pid, opt-out, CLI never joins, heartbeat never joins),
     `mcp/multiAgent.test.ts` (join at the handshake, then rename).
 
-### `[ ]` S1 — The hub offered as the preferred agent channel
+### `[x]` S1 — The hub offered as the preferred agent channel
 - **Depends on:** J1, P3
 - **Files:** `src/mcp/server.ts` (`SERVER_INSTRUCTIONS`), `server.test.ts`,
   `src/adapters/claude/events/sessionStart.ts` (+test: its `liveHere` list becomes this
@@ -519,7 +519,30 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   `/do not use|never use|instead of SendMessage|forbidden/i`; SessionStart tested with a
   row, without a row (auto on), without a row (auto off), and with 30 agents in 5
   projects (≤ 600 characters). Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22.
+  - `SERVER_INSTRUCTIONS` became `serverInstructions(ctx.autoRegister)`. Its join line
+    depends on how the session joins: a default name, `AGENT_HUB_NAME`, or opted out
+    ("call `hub_register` first"). The instructions are sent before the name is chosen,
+    so the default name itself isn't in them.
+  - The preference is one sentence ("Prefer it to a harness's built-in agent messaging:
+    …"), plus a line on messaging any agent by name and one saying file claims stay in
+    this repo while `res:` claims are machine-wide.
+  - SessionStart with no row: `AGENT_HUB_NAME` → "registers you as `x` as it starts";
+    auto-registration on → "a default name (`<slug>-<n>`) as it starts", with the slug
+    from the hook's own project/cwd (none when the hub file doesn't exist yet); off → the
+    old "not registered… before editing" text. With an auto-named row, it says the name
+    is a default and how to rename.
+  - The live list is this project's agents, then "N more elsewhere (`hub_list_agents`)".
+    Over the 600-character cap it lists fewer names instead of cutting the text, so the
+    count always survives.
+  - Texts reworded: `hub_register` and `hub_reply` descriptions, the inbox hint ("against
+    your code as it is NOW"), CLI usage line, `mcp/index.ts` header, and the
+    NOT_A_GIT_REPO text (it no longer says there is no hub to join).
+  - Not changed: `docs/design.md:149` still says "against the repo"; that's for D1.
+  - Tests: `server.test.ts` (all three modes: join line, preference sentence, regex,
+    ≤ 1200, tool names from `TOOL`); `sessionStart.test.ts` (auto-named row, no row with
+    auto on / off / `AGENT_HUB_NAME`, folder slug outside a repo, the elsewhere count, 30
+    agents in 5 projects, tool names); `hook/run.test.ts` (wording).
 
 ### `[ ]` S2 — Install: user scope by default, hub tools allowed
 - **Depends on:** F0
