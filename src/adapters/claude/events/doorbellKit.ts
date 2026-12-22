@@ -22,12 +22,15 @@ export const LIFETIME_MS = 60_000;
 
 type Hub = ReturnType<typeof sharedHub>;
 
-export function doorbellKit(hub: Hub, version = '2.1.353') {
+type AgentOpts = Omit<TestContextOptions, 'dbPath' | 'clock'>;
+
+/** `worker` is the Claude Code session; `workerOpts` places it (e.g. `{ project: null }`: outside any repo). */
+export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts = {}) {
   const dead = new Set<number>();
   const isPidAlive = (p: number) => !dead.has(p);
-  const agent = (over: Omit<TestContextOptions, 'dbPath' | 'clock'> = {}) => hub.agent({ isPidAlive, ...over });
+  const agent = (over: AgentOpts = {}) => hub.agent({ isPidAlive, ...over });
 
-  const mcp = agent();
+  const mcp = agent(workerOpts);
   mcp.session.clientKind = 'claude-code';
   mcp.session.harness = { kind: 'claude-code', pid: CLAUDE, version: HarnessVersion.parse(version) };
   const me: SessionId = registerAgent(mcp, RegisterInput.parse({ name: 'worker', task: 't' })).agent.session_id;

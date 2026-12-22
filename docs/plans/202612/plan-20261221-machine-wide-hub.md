@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phase 0, P1, P3, R1 (2026-12-21) and P2 (2026-12-22) done; next: P4 → J1.
+> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22); next: J1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -142,7 +142,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Probe & storage | F0–F2 | `[x]` |
-| 1 | Project scoping | P1–P4 | `[/]` |
+| 1 | Project scoping | P1–P4 | `[x]` |
 | 2 | Retention | R1 | `[x]` |
 | 3 | Joined by default | J1, S1, S2 | `[ ]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
@@ -388,7 +388,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   `liveProjects` and `retentionDays`; `core/retention.ts` (`retentionFromEnv`, used by
   R1) and its env var are documented in the env table now.
 
-### `[ ]` P4 — Sessions outside a repo
+### `[x]` P4 — Sessions outside a repo
 - **Depends on:** F1, F2, P2
 - **Files:** `src/core/agents/register.ts`, `src/core/session.ts`, `src/core/agents/harness.ts`
   (tests only, unless a fix is needed), tests
@@ -398,7 +398,16 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   doorbell delivery (`doorbellKit`); its `hub_claim` / `hub_who_owns` fail with
   NOT_A_GIT_REPO naming the tool for path targets; two Claude processes in different projects keep their
   own sessions through `findSessionByHarness`. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22. The tests exposed no bug: no source change.
+  - Tests: `adapters/claude/events/outsideRepo.test.ts`. It covers registration (no project,
+    folder as worktree, no branch/head); listing (`(no repo)`, and `(you)` for itself);
+    `AGENT_HUB_NAME` at start; sweep revive; ask/reply across the repo boundary; H2, H3
+    and the doorbell, with the hook contexts' git and project ports at zero calls; three
+    Claude processes in two repos and a folder; one name per machine.
+  - Path targets: already covered by `claims/projectScope.test.ts` (P1), not repeated.
+  - `doorbellKit(hub, version, workerOpts)` places the worker session (e.g. outside a repo).
+  - The listing sorts `(no repo)` before project names (`localeCompare`), so a folder
+    session's own line comes first.
 
 ---
 
