@@ -1,26 +1,31 @@
 # agent-hub
 
-Coordination for coding agents that share one repository. When three agent
-sessions work in different corners of the same project, they should be able
-to ask each other "is this failing test yours?", see who is touching what,
-and stay out of each other's work in progress, whatever harness each one
+Coordination for the coding agents on one machine. When three agent sessions
+work in different corners of a project, or in different projects, they should
+be able to ask each other "is this failing test yours?", see who is touching
+what, and stay out of each other's work in progress, whatever harness each one
 runs in.
 
-**Status: phases 1 (core) and 2 (Claude Code adapter) done.** Registry with
-liveness, messages (questions/notices, threads, staleness labels,
-newer-replaces-older), claims on files / directories / symbols / resources,
-`hub_who_owns`, `hub_check_conflicts`, and the `hub wait` doorbell. For Claude
-Code, `hub install claude` adds hooks: new messages reach the agent while it
-works, it can't end a turn with a question waiting on it, it is woken when
-idle, and its edits to files another agent claimed are denied. Codex and
-OpenCode adapters are next; see [`docs/design.md`](docs/design.md).
+**Status: phases 1 (core), 2 (Claude Code adapter) and 2b (one hub per
+machine) done.** Registry with liveness, messages (questions/notices, threads,
+staleness labels, newer-replaces-older), claims on files / directories /
+symbols / resources, `hub_who_owns`, `hub_check_conflicts`, and the `hub wait`
+doorbell. For Claude Code, `hub install claude` adds hooks: new messages reach
+the agent while it works, it can't end a turn with a question waiting on it, it
+is woken when idle, and its edits to files another agent claimed are denied.
+Every session joins by itself, and its hub tools run without a prompt. Codex
+and OpenCode adapters are next; see [`docs/design.md`](docs/design.md).
+
+One hub serves every project: any agent can list and message any other. Claims
+on files, directories and symbols stay inside their own repo, so two repos with
+a `src/a.ts` never collide; resource claims (`res:port/3000`) are machine-wide.
 
 ### MCP tools
 
 | Tool | Use it to |
 | --- | --- |
-| `hub_register` | join under a name (your session name) with a one-line task — first |
-| `hub_list_agents` | see who is live, on what, holding which claims |
+| `hub_register` | take a name of your own (your session name) and say what you work on in one line |
+| `hub_list_agents` | see who is live: this project's agents with their claims, then the other projects' one line each |
 | `hub_who_owns` | find who to ask before touching something you didn't do |
 | `hub_check_conflicts` | check targets before starting work |
 | `hub_claim` / `hub_release` | declare / end what you're working on (`src/a.ts`, `src/lib/`, `src/a.ts#fn`, `res:db/table`) |
@@ -35,9 +40,9 @@ you have unread messages.
 
 ### CLI
 
-`hub status`, `hub agents`, `hub who-owns <target>`,
-`hub install claude [--scope local|project|user] [--no-doorbell] [--dry-run]`,
-`hub uninstall claude`, and
+`hub status`, `hub agents [--scope all|project]`, `hub who-owns <target>`,
+`hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run]`,
+`hub uninstall claude [--scope user|local|project] [--dry-run]`, and
 `hub wait [--agent <name>] [--timeout 8h] [--poll 1s]`, the doorbell. An idle
 agent runs it in the background, and it exits when a question for that agent
 arrives (exit codes: 0 woken, 3 timeout, 4 session ended). Inside Claude Code,
@@ -50,19 +55,21 @@ Claude Code needs no manual waiter: the installed doorbell hook does this.
 ```sh
 npm install
 npm run build
-node dist/hub.js status          # from inside any git repo
+node dist/hub.js status          # from any folder
 ```
 
-**Claude Code:** from inside the repo the agents work in, run
-`node D:/path/to/agent-hub/dist/hub.js install claude`, then restart the
-sessions. It registers the MCP server and the hooks (default scope `local`,
-this machine only); see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
+**Claude Code:** run `node D:/path/to/agent-hub/dist/hub.js install claude`
+once, then restart the sessions. It registers the MCP server and the hooks for
+all your projects and allows every hub tool without a prompt. `--no-allow`
+keeps the prompts, and `--scope local` or `--scope project` installs into the
+current repo only; see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
 After upgrading the hub, run `hub status` (migrates the DB) and
 `hub install claude` again.
 
 **Other harnesses:** register the MCP server by hand (`.mcp.json` shape shown;
-the command is the same for every harness). Optionally set `AGENT_HUB_NAME`
-per terminal to auto-register:
+the command is the same for every harness). A session joins under a default
+name (`<project-folder>-<n>`). Set `AGENT_HUB_NAME` per terminal to choose the
+name, or `AGENT_HUB_AUTO_REGISTER=0` to join only through `hub_register`:
 
 ```json
 {

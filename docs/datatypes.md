@@ -34,7 +34,8 @@ it gets one wrong.
 | `AgentKind` | enum | | `claude-code` `codex` `opencode` `gemini` `hermes` `other` |
 | `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)`, `minDelivery(a, b)` |
 | `HarnessKind` | enum | | every `AgentKind` but `other`: a harness a session can be linked to (`agents.harness`) |
-| `InstallScope` | enum | | `local` (default; this checkout, not committed) · `project` (committed) · `user` (all projects); `hub install <agent> --scope` |
+| `InstallScope` | enum | | `user` (default; all projects) · `local` (this checkout, not committed) · `project` (committed); `hub install <agent> --scope` |
+| `ListScope` | enum | | `all` (default; this project's agents in full, every other project's one line each) · `project` (this project only) |
 | `HarnessVersion` | string | trimmed | the MCP client's `clientInfo.version`, one line, ≤ 64 chars; adapters compare it, unreadable = unverified |
 | `PromptId` | string | trimmed | the harness's id for one turn (Claude Code's `prompt_id`), one line, ≤ 128 chars; opaque; `agents.turn_id`, `stop_held_turn` |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
@@ -65,7 +66,7 @@ it gets one wrong.
 
 Operation inputs (`RegisterInput`, `SendMessageInput`, `AskInput`,
 `ReplyInput`, `MessageRefInput`, `ReadMessagesInput`, `ClaimInput`,
-`ReleaseInput`, `TargetInput`, `TargetsInput`) combine these; each MCP tool
+`ReleaseInput`, `ListAgentsInput`, `TargetInput`, `TargetsInput`) combine these; each MCP tool
 takes one of them as its schema. Cross-field rules live in the schema (`wait` only on a `question`),
 while defaults that depend on other fields live in the operation.
 

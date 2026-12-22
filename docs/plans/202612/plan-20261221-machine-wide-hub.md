@@ -1,18 +1,22 @@
 ---
 type: plan
 title: Machine-wide hub — every project, joined by default
-status: active
+status: complete
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 scope: [core, db, agents, claims, messages, mcp, cli, install, adapters, claude-code]
 related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 ---
 
 # Plan: Machine-wide hub — every project, joined by default
 
-> ## 🚧 ACTIVE
-> Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), Phase 3 (J1, S1, S2) done 2026-12-22; V1 done 2026-12-22 (hook p95 a known, accepted miss); next: D1.
+> ## ✅ COMPLETE (2026-12-22, branch `master`)
+> All phases done; V1 passed on Claude Code 2.1.355 with sessions in two repos and a
+> folder, except one missed target the user accepted: hook p95 ≤ 150 ms with 20 servers
+> (see V1). Behaviour changes: one hub file per machine; messages across projects, path
+> claims per project; every session joins under a default name; user-scope install that
+> allows the hub's tools; old rows pruned after 30 days.
+> Decisions confirmed with the user 2026-12-21; attack passes 1–3 folded in.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -145,7 +149,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 | 1 | Project scoping | P1–P4 | `[x]` |
 | 2 | Retention | R1 | `[x]` |
 | 3 | Joined by default | J1, S1, S2 | `[x]` |
-| 4 | Live verification & docs | V1, D1 | `[ ]` |
+| 4 | Live verification & docs | V1, D1 | `[x]` |
 
 Keep State in sync: the lowest state among the phase's tasks.
 
@@ -628,7 +632,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
     the gate; quiet DB against one with 20 servers, gate median 96.5 / 103.7 ms, p95
     202.1 / 217.4.
 
-### `[ ]` D1 — Documentation
+### `[x]` D1 — Documentation
 - **Depends on:** V1
 - **Files:** `docs/design.md` (storage decision reversed with the reason; phase 2b; Phase 1
   decisions on names, inheritance, retention), `docs/claude-code-adapter.md` (scope,
@@ -639,7 +643,9 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   commands line), `src/adapters/README.md`
 - **Acceptance:** every link and anchor resolves; this plan's `related:` lists
   `claude-code-adapter` and that doc lists this plan. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22. Beyond the listed files: `package.json` (description) and
+  `.agents/skills/wiki-audit/AUDIT-CHECKLIST.md`, which still described one file per repo.
+  AGENTS.md gained one rule: two null projects are never the same project.
 
 ---
 

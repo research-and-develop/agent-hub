@@ -1,41 +1,44 @@
 ---
 type: reference
 title: Claude Code adapter
-updated: 2026-12-21
+updated: 2026-12-22
 scope: [adapters, claude-code, hooks, delivery, cli, install]
-related: [plan-20261217-claude-code-adapter]
+related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub]
 ---
 
 # Claude Code adapter
 
 How a Claude Code session takes part in the hub beyond calling MCP tools.
-`hub install claude` registers the MCP server and a set of hooks. The hooks
-run `dist/hook.js claude <event>` on Claude Code's events. They tell the agent
-to register, show it new messages while it works, hold its turn end once while
+`hub install claude` registers the MCP server, allows its tools and adds a set
+of hooks, for every project by default. The hooks run
+`dist/hook.js claude <event>` on Claude Code's events. They tell the agent its
+hub name, show it new messages while it works, hold its turn end once while
 a question waits on it, wake it when it is idle, and deny edits to files that
 another live agent has claimed. Why the hub has delivery levels at all is in
 [design.md](design.md#delivery-levels). The build history and the evidence for
 each measured fact are in the
-[plan](plans/202612/plan-20261217-claude-code-adapter.md).
+[adapter plan](plans/202612/plan-20261217-claude-code-adapter.md) and the
+[machine-wide hub plan](plans/202612/plan-20261221-machine-wide-hub.md).
 
 ## How it works
 
 ### Install
 
-`hub install claude [--scope local|project|user] [--no-doorbell] [--dry-run]`
-does two things for one scope (default `local`):
+`hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run]`
+adds the MCP server, the hooks and an allow rule for one scope (default `user`).
+`user` works from any folder; the other two must run inside the repo.
 
-| Scope | MCP server (`claude mcp add --scope …`) | Hooks file |
+| Scope | MCP server (`claude mcp add --scope …`) | Settings file (hooks, allow rule) |
 | --- | --- | --- |
+| `user` | every project (`~/.claude.json`) | `<config dir>/settings.json` (`CLAUDE_CONFIG_DIR` or `~/.claude`) |
 | `local` | this project, this machine (`~/.claude.json`) | `<worktree>/.claude/settings.local.json` |
 | `project` | `<repo>/.mcp.json` (committed) | `<worktree>/.claude/settings.json` (committed) |
-| `user` | every project (`~/.claude.json`) | `<config dir>/settings.json` (`CLAUDE_CONFIG_DIR` or `~/.claude`) |
 
 The hooks it adds, one group each:
 
 | Event | `hook.js claude …` | Matcher | Timeout | Does |
 | --- | --- | --- | --- | --- |
-| `SessionStart` | `session-start` | | 10 s | register nudge or re-orientation |
+| `SessionStart` | `session-start` | | 10 s | how the session joins, or re-orientation |
 | `UserPromptSubmit` | `user-prompt-submit` | | 10 s | in-turn digest |
 | `PreToolUse` | `pre-tool-use` | `Edit\|Write\|MultiEdit\|NotebookEdit` | 10 s | edit gate |
 | `PostToolUse` | `post-tool-use` | `*` | 10 s | in-turn digest |
@@ -46,8 +49,12 @@ The hooks it adds, one group each:
   `node.exe` is the real executable (`process.execPath` at install), not a
   Volta or nvm shim. Without a shim between them, the hook's parent process is
   Claude Code itself.
-- **Ours** means any entry whose command line contains `hook.js claude`.
-  Install and uninstall touch only those entries; every other key, hook and
+- **The allow rule** is `mcp__agent-hub` in `permissions.allow`: every hub tool
+  runs without an approval prompt (verified 2.1.353, and live in manual mode on
+  2.1.355, 2026-12-22). A `deny` rule still wins, so a repo can switch off a hub
+  tool for itself. `--no-allow` leaves the rule out and removes an earlier one.
+- **Ours** means that exact rule, and any hook whose command line contains
+  `hook.js claude`. Install and uninstall touch only those entries; every other key, hook and
   group stays as it was. Install first removes ours from every scope, then
   appends fresh ones. So re-running it is how you upgrade, and installing into
   a new scope moves the install there.
@@ -58,20 +65,45 @@ The hooks it adds, one group each:
   to an hour. `--no-doorbell` leaves it out without a note.
 - **Order of steps:** parse every settings file involved (any it can't edit
   safely is refused, and nothing changes); print the plan (`--dry-run` stops
-  here); `claude mcp remove`, then `claude mcp add`; write the hooks (if that
-  fails, the MCP entry is removed again); then clean the other scopes. If
+  here); `claude mcp remove`, then `claude mcp add`; write the hooks and the
+  allow rule (if that fails, the MCP entry is removed again); then clean the other scopes. If
   `claude` isn't on PATH, nothing is written and the commands to run are
   printed. Writes go through a temp file and a rename. A file that changed
   since it was read (mtime or content) is refused. A removed file is kept as
   `.bak`.
 - **Install prints warnings for:** a `local` settings file that isn't
   git-ignored; a linked worktree (a local install covers only that worktree);
-  `--scope project`, which commits absolute paths; and the Node version
-  `node.exe` belongs to (remove that version and the hooks break).
+  `--scope project`, which commits absolute paths and the allow rule; the Node
+  version `node.exe` belongs to (remove that version and the hooks break);
+  existing hooks whose `hook.js` or `node.exe` is gone (`hub status` reports
+  those too); and, for a `user` install, other projects that still have a `local`
+  one, where the hooks could run twice. It prints the command that removes it.
 - **Restart running sessions** after installing or uninstalling. Claude Code
   reads MCP servers at start.
 - `hub uninstall claude` removes ours from every scope: the settings files
-  first, then `claude mcp remove` for each scope.
+  first, then `claude mcp remove` for each scope. `--scope <scope>` removes one
+  scope only: use it to clear a project's leftover `local` install, because plain
+  uninstall would remove the `user` one too.
+
+### How a session joins
+
+The MCP server registers its session as soon as Claude Code connects to it. The
+name is the first of these that applies:
+
+1. `AGENT_HUB_NAME`, if set.
+2. A default name, `<project-folder>-<n>` (outside a repo, the current folder's
+   name) with the lowest free `n`. All worktrees of a repo share its name.
+3. None with `AGENT_HUB_AUTO_REGISTER=0`: the session joins only when the agent
+   calls `hub_register`.
+
+`hub_register` renames the session and records its task. Names are unique among
+the live agents on the machine. A second MCP server for the same Claude Code
+process (a `claude mcp` health check, a reconnect) doesn't join under a default
+name while the first one lives.
+
+A session's project is the repo it registered in and doesn't change when its cwd
+does. Outside a repo it has none. Such a session can list and message agents, be
+woken and claim resources; claiming a path needs a repo.
 
 ### Which session a hook belongs to
 
@@ -80,8 +112,8 @@ process is Claude Code. Both record that pid: the MCP server in its agent row
 (`harness_pid`), and the hook by looking the row up by it
 (`findSessionByHarness`). The pid's session is live, or it ended less than
 3 minutes ago while its MCP process still runs (laptop sleep). A hook with
-no session (not registered yet) does only what needs no session:
-SessionStart's nudge and the edit gate, which still protects other agents'
+no session (not joined yet) does only what needs no session:
+SessionStart's note and the edit gate, which still protects other agents'
 claims. H2, H3 and the doorbell ignore subagent payloads (`agent_id` set).
 
 ### Delivery level
@@ -106,9 +138,10 @@ Claude Code session that has described its task but whose hooks never ran
 
 ### The hooks
 
-- **SessionStart (H1).** If the agent isn't registered, it is told to call
-  `hub_register`. A registered agent is re-oriented with its name, its claims
-  and what waits for it. After `clear`, `compact` or `resume`, `nudged_upto`
+- **SessionStart (H1).** An agent with no row yet is told how it joins (above)
+  and who is live: this project's agents by name, then a count of the others. A
+  registered agent is re-oriented with its name, its claims and what waits for
+  it; one with a default name is also told how to rename itself. After `clear`, `compact` or `resume`, `nudged_upto`
   is rewound to before the oldest unread message, so the next digest shows
   those messages again. The hook can run before the MCP server is up, so with
   no row yet it never says "you are registered".
@@ -129,8 +162,9 @@ Claude Code session that has described its task but whose hooks never ran
   going idle.
 - **Edit gate (H5, PreToolUse).** The hook resolves the tool's file to a repo
   path, including `\\?\` prefixes, junctions, new files in new directories,
-  and case on Windows. If another live agent holds a file or dir claim on that
-  path in the same worktree, the edit is denied (`permissionDecision: "deny"`).
+  and case on Windows. It checks the claims of the *file's* project, which can
+  differ from the session's; a file outside any repo isn't checked. If another
+  live agent holds a file or dir claim on that path in the same worktree, the edit is denied (`permissionDecision: "deny"`).
   The message names the holder, the claim, its reason and expiry, and two ways
   forward: ask the owner, or claim with `allowOverlap`. A symbol claim, or a
   claim in another worktree, lets the edit through with a note. The caller's
@@ -208,6 +242,13 @@ harnesses and for use by hand. It never takes the slot.
 
 ## Gotchas
 
+- **One stale build silences hooks everywhere.** All projects share one DB, so
+  once any build migrates it, the hooks of an older build do nothing.
+  SessionStart says so and names both schema versions.
+- **Opt-outs aren't remembered.** Re-running install without `--no-allow` or
+  `--no-doorbell` adds the rule or the doorbell again.
+- **A hand-written `mcp__agent-hub` rule** can't be told from ours, so uninstall
+  removes it.
 - **After upgrading the hub:** rebuild, then run any `hub` command (e.g.
   `node dist/hub.js status`) to migrate the DB. Hooks never migrate, so until
   then every hook, the edit gate included, does nothing. Then re-run
@@ -224,7 +265,7 @@ harnesses and for use by hand. It never takes the slot.
   the clear can still wake it. `/compact` keeps `session_id` and doesn't fire
   Stop. `/exit` kills the doorbell. (All 2.1.353, 2026-12-21.)
 - **SessionStart context arrives with the first prompt,** not when the session
-  opens: an unregistered agent sees H1's nudge in its first turn (2.1.353).
+  opens: the agent sees H1's note in its first turn (2.1.353).
 - **The wake prompt is wrapped** by Claude Code as a "SYSTEM NOTIFICATION -
   NOT USER INPUT" task notification holding the Stop hook's text; agents
   treat it as a notification, not as the user (2.1.353).
@@ -238,16 +279,19 @@ harnesses and for use by hand. It never takes the slot.
   `hub install claude`.
 - **Measured hook cost** (`npm run bench:hook`, 2026-12-21, i7-12800H): bare
   node 33 ms, hook with a hub DB 67 ms median. An Edit pays two hooks (Pre and
-  Post), every other tool one.
+  Post), every other tool one. It varies with the machine's load: with 20 MCP
+  servers running on 2026-12-22, the edit gate's p95 was 110 to 184 ms in four
+  runs, over the 150 ms target in three of them.
 
 ## Where the code lives
 
 - `src/adapters/claude/`: `dispatch.ts` (payload, hub, session, then the
   event), `payloads.ts`, `output.ts` (hook JSON, framing), `capabilities.ts`,
-  `harnessPid.ts`, `install.ts` (the settings merge, pure), `mcpServer.ts`.
+  `harnessPid.ts`, `install.ts` and `permissions.ts` (the settings merge and the
+  allow rule, pure), `mcpServer.ts`.
 - `src/adapters/claude/events/`: `sessionStart.ts`, `inTurn.ts`, `stop.ts`,
   `editGate.ts`, `doorbell.ts`.
-- Core: `agents/delivery.ts`, `agents/turn.ts`, `agents/waiter.ts`,
+- Core: `project.ts`, `agents/defaultName.ts`, `agents/delivery.ts`, `agents/turn.ts`, `agents/waiter.ts`,
   `messages/cursors.ts`, `messages/wake.ts`, `messages/doorbellWake.ts`,
   `claims/gate.ts`, `claims/editPath.ts`, `db/poll.ts`.
 - `src/hook/` (entry of `dist/hook.js`), `src/cli/install/` (install I/O,

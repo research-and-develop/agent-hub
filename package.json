@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local coordination hub for coding agents working in one repo: registry, messages, claims (file / symbol / resource) and who_owns. MCP server + CLI over one SQLite file under the repo's git common dir. Windows-first, no daemon, no native modules.",
+  "description": "Local coordination hub for the coding agents on one machine: registry, messages, claims (file / symbol / resource) and who_owns. MCP server + CLI over one machine-wide SQLite file. Windows-first, no daemon, no native modules.",
   "engines": {
     "node": ">=24"
   },

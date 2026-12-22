@@ -5,8 +5,8 @@ reference for what the hub is and why; `AGENTS.md` holds the working rules.
 
 ## Problem
 
-Several agent sessions (often 3+) work in one repo at once, each in a
-different area. When one hits something it didn't cause (an uncommitted
+Several agent sessions (often 3+) work on one machine at once, in different
+areas of one repo or in different repos. When one hits something it didn't cause (an uncommitted
 file, a test failing with no link to its change, a DB lock it didn't take),
 today it guesses or "fixes" someone else's half-done work. It should **ask
 the owner**, and the owner's answer should settle it.
@@ -16,15 +16,16 @@ setups. The hub generalises that to every major harness and adds what none
 of them have: **claims**.
 
 A2A was considered and rejected: it solves cross-vendor discovery over a
-network. Here all agents share one machine, one repo, git and a database.
+network. Here all agents share one machine and one database, and often one repo.
 
 ## Core model
 
 | Concept | What it is |
 | --- | --- |
-| **Agent** | A registered session: name (its address), harness kind, pid, worktree, branch, HEAD, one-line task, heartbeat. A name is held by at most one *live* session. |
+| **Project** | The repo a session works in, identified by its git common dir, so every worktree of a repo is one project. Fixed when the session registers; none outside a repo. |
+| **Agent** | A registered session: name (its address), project, harness kind, pid, worktree, branch, HEAD, one-line task, heartbeat. A name is held by at most one *live* session on the machine. |
 | **Message** | A `question` (wants a reply, has a wait deadline) or a `notice` (FYI). Threaded, optionally `about` a target, records the sender's HEAD. |
-| **Claim** | "I am working on X, because Y, until T." Advisory, with a TTL; renewed or released. |
+| **Claim** | "I am working on X, because Y, until T." Advisory, with a TTL; renewed or released. Scoped to its project, except a resource claim, which is machine-wide. |
 | **Target** | What a claim or message is about: `file`, `dir`, `symbol` (`path#name`: the "areas" idea, which survives edits where line numbers don't), or `resource` (`res:db/…`, `res:port/…`: shared non-file things). |
 
 The first real collision that motivated this was a **resource** (a lock on
@@ -32,9 +33,12 @@ a DB table), which a file-only claims board would never have caught.
 
 ## Architecture
 
-- **Storage:** one SQLite file at `$(git rev-parse --git-common-dir)/agent-hub.db`.
-  It's per repo, never committed, and shared by all worktrees. `node:sqlite`
-  (built in, no native build), WAL, busy timeout.
+- **Storage:** one SQLite file per machine: `%LOCALAPPDATA%\agent-hub\hub.db`
+  on Windows (not roamed, not synced by OneDrive), `~/.agent-hub/hub.db`
+  elsewhere. `node:sqlite` (built in, no native build), WAL, busy timeout. It
+  replaced one file per repo, which cut agents off from other projects and from
+  sessions outside a repo. Claude Code's built-in messaging has no such limit,
+  so agents had a reason to skip the hub.
 - **No daemon.** Each agent spawns its own stdio MCP process. Every process
   opens the same file, so there's no port, no firewall prompt and no crash
   recovery to handle.
@@ -42,7 +46,10 @@ a DB table), which a file-only claims board would never have caught.
   through `src/core`.
 - **Bundled entry points.** Hooks run on every agent tool call, so
   `dist/hook.js` is a single minified file without the MCP SDK: 67 ms median
-  with a hub DB against 33 ms for bare `node` (2026-12-21, i7-12800H).
+  with a hub DB against 33 ms for bare `node` (2026-12-21, i7-12800H). The
+  machine-wide file added no measurable cost (2026-12-22, alternating runs of
+  both builds: 84 ms each, bare `node` 42 ms), and 20 servers heartbeating on it
+  added about 7 ms to the edit gate's median.
 
 ## Delivery levels
 
@@ -146,7 +153,9 @@ it were new. The resulting labels (`DeliveryState`):
 Two more rules: a newer message from the same sender about the same target
 replaces the older one, and an agent coming back from idle gets one digest
 ("3 messages: 1 waiting on you, 1 expired, 1 notice"), with full text only on
-request. Replies are written against the repo as it is now ("as of c69f3824…").
+request. Replies are written against the answering agent's code as it is now
+("as of c69f3824…"). Between projects, `changed-since` never applies and a
+message can't be `about` a path, because the two sides don't share the file.
 
 ## Two agents in one file
 
@@ -182,9 +191,20 @@ claimed, so ask, don't fix").
    minutes, a new turn within about 12 s. Lesson: Windows PowerShell
    `Out-File` writes UTF-16LE, so adapters must detect the BOM, never assume
    UTF-8.
-3. **More adapters:** Codex and OpenCode, then Gemini and Hermes (pull +
+   **2b. One hub per machine** ✅ verified 2026-12-22 (Claude Code 2.1.355,
+   manual mode) with sessions in two repos and a plain folder: all three joined
+   by themselves and no hub tool asked for approval; idle agents were woken
+   0.3 s and 0.6 s after a question from another project and answered in 3.9 s
+   and 6.1 s; both repos claimed and edited the same path. The one missed target:
+   hook p95 of at most 150 ms with 20 servers running (110 to 184 ms in four runs
+   on a busy machine), accepted because the plan added no measurable cost.
+   Decisions: [below](#phase-2b-decisions).
+3. **More adapters:** Codex first, then OpenCode, then Gemini and Hermes (pull +
    in-turn until their wake paths settle). Recorded hook payloads per
-   harness version are replayed in tests.
+   harness version are replayed in tests. Known for Codex (0.179.0, Windows
+   sandbox `elevated`, 2026-12-21): its MCP server isn't sandboxed and can open
+   the machine file, but its shell tool is, so `hub` commands run from that shell
+   can't.
 4. **Symbol claims + `commit_my_hunks`:** `web-tree-sitter` (WASM) resolves
    `path#symbol` to line ranges.
 
@@ -199,7 +219,8 @@ claimed, so ask, don't fix").
   because someone else may have taken them in the meantime.
 - **Questions follow the name; notices don't.** When a new session takes a
   name, open, unread, unexpired questions addressed to an ended session with
-  that name move to it. Notices were FYIs to a session that's gone.
+  that name move to it. Only a name someone chose carries them, and only within
+  one project ([why](#phase-2b-decisions)). Notices were FYIs to a session that's gone.
 - **Claims are refused, not just warned, on overlap.** The error names the
   holder, its claim and its reason, so the next step is to ask. `allowOverlap`
   is the explicit escape hatch. Sibling symbols never overlap.
@@ -212,8 +233,40 @@ claimed, so ask, don't fix").
 - **Waking is metered.** `hub wait` wakes only for open, unread, unexpired
   questions from live senders, each at most once (`notified_at`), within 6
   wakes per sender per hour.
-- **`AGENT_HUB_NAME`** auto-registers when the MCP client connects, so a terminal can be
-  named once instead of relying on the agent remembering to `register`.
+- **`AGENT_HUB_NAME`** auto-registers under that name when the MCP client
+  connects, so a terminal can be named once. Without it the session gets a
+  default name.
+
+## Phase 2b decisions
+
+- **Claims stay per project; messages don't.** Two repos with a `src/a.ts` are
+  not in conflict, so path claims, `hub_who_owns`, `hub_check_conflicts` and the
+  edit gate look at one project only. A port or a shared database is one thing on
+  the machine, so resource claims are seen from everywhere.
+- **No project is not a project.** Sessions outside a repo can list, message, be
+  woken and claim resources, but not paths, and two of them never count as the
+  same project. A repo whose worktree is the home folder counts as none, or every
+  folder under it would share claims.
+- **Every session joins by itself,** under `<project-folder>-<n>`, where `n` is
+  the lowest free number. An agent that has to register first often doesn't. A
+  name whose session ended under 3 minutes ago isn't given out, so a session
+  swept during laptop sleep usually gets its own back. `hub_register` renames;
+  `AGENT_HUB_AUTO_REGISTER=0` opts out.
+- **Default names inherit no questions.** They are handed out again to whoever
+  comes next, and a stranger must not get someone else's questions.
+- **The hub is offered, not enforced.** The server instructions say to prefer it
+  to a harness's built-in agent messaging and give the reasons. Nothing blocks or
+  redirects the built-ins.
+- **Install covers every project and allows the hub's tools.** An approval prompt
+  on each hub call makes the built-in tools the easier path. Both have an opt-out
+  (`--scope`, `--no-allow`), and a repo's own `deny` rule still wins.
+- **Old rows are pruned.** Released claims and quiet threads go after 30 days
+  (`AGENT_HUB_RETENTION_DAYS`), and an ended session goes with the last row that
+  refers to it, or after a day if it never did anything (most `claude -p` runs).
+  Never deleted: live sessions, their unreleased claims, and threads with a
+  question still waiting or a message a live agent hasn't read. Pruning runs only
+  on the MCP server's heartbeat timer, at most once an hour per hub, so it never
+  delays a tool call or a hook.
 
 ## Open questions
 

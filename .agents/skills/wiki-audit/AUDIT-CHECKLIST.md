@@ -20,8 +20,10 @@ patterns**, and anything you could not inspect.
 ## This repo's context (baseline — verify, don't assume)
 
 - **Shape:** no daemon. Every agent session runs its own `dist/mcp.js` (stdio
-  MCP server); hooks run `dist/hub.js`. All of them open one SQLite file at
-  `<git common dir>/agent-hub.db`, shared by every worktree.
+  MCP server); hooks run `dist/hook.js`. All of them open one machine-wide
+  SQLite file (`src/core/location.ts`). A session's project is its repo's git
+  common dir, null outside a repo (`src/core/project.ts`); path claims never
+  cross projects, messages and resource claims do.
 - **DB:** `node:sqlite`, WAL, `synchronous = NORMAL`, `foreign_keys = ON`,
   `busy_timeout` 5 s (`src/core/db/open.ts`). Every write goes through
   `withImmediateTx` (`BEGIN IMMEDIATE`; return commits, throw rolls back).

@@ -14,11 +14,15 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
    instead of silently degrading delivery.
 3. **Never touches the DB directly.** It goes through `src/core`, like the MCP
    server and the CLI.
+4. **Works in any project, or none.** The hub is machine-wide, so an adapter's
+   hooks also run for sessions outside a repo (`ctx.project()` is null there).
+   Only the edit gate needs a repo.
 
 `claude/` is the first adapter; how it works is in
 [`docs/claude-code-adapter.md`](../../docs/claude-code-adapter.md). Its files:
 its pid rule (`harnessPid.ts`), capability table (`capabilities.ts`), payload
-schemas (`payloads.ts`), output builders and framing (`output.ts`), and the
+schemas (`payloads.ts`), output builders and framing (`output.ts`), the settings
+and allow-rule edits `hub install` makes (`install.ts`, `permissions.ts`), and the
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and
 the doorbell: an async Stop hook whose exit 2 wakes an idle session).

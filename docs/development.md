@@ -41,9 +41,12 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   rebuild `messages` (create a copy, drop, rename) in a migration unless it
   maps the cursors in the same transaction. Guard: `no-vacuum.test.ts`.
 - A migration must leave a still-running older MCP server working: new
-  columns are nullable with no default (see `migration002.test.ts` and
-  `migration003.test.ts`, which replay frozen statements of the previous
+  columns are nullable with no default (see `migration002.test.ts`,
+  `migration003.test.ts` and `migration004.test.ts`, which replay frozen statements of the previous
   version on the new one).
+- The file serves every project on the machine, so one migration reaches all of
+  them. Delete old rows only through `pruneOld`, and call that only from the
+  MCP server's heartbeat timer. Guard: `no-prune-outside-runtime.test.ts`.
 - After a schema change, hooks do nothing until the DB is migrated: run any
   `hub` command (`node dist/hub.js status`), then restart the agent sessions
   so their MCP servers run the new build. Users get the same steps in
@@ -61,7 +64,8 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   Any text an agent reads (results, errors, instructions, hook output) names a
   tool as `${TOOL.x}`, never bare. Guard: `tool-names.test.ts`.
 - Every connected agent pays for the tool list and the server
-  `instructions` (`SERVER_INSTRUCTIONS` in `src/mcp/server.ts`) in its
+  `instructions` (`serverInstructions()` in `src/mcp/server.ts`, at most 1200
+  characters) in its
   context. Keep both short; harnesses that load full schemas up front pay
   for every description on every session.
 
@@ -79,7 +83,10 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   `openForHook`, never spawns git (walk-only git dirs, no git port) and never
   sweeps; the doorbell writes only its waiter slot and its claim.
   Measure with `npm run build && npm run bench:hook` (2026-12-21, i7-12800H:
-  bare node 33 ms, hook with a hub DB 67 ms median).
+  bare node 33 ms, hook with a hub DB 67 ms median). `-- --servers 20` adds 20
+  real MCP servers on the bench DB and times `hub_list_agents` with 30 live
+  agents. Compare builds in alternating runs: the same hook has measured 67 to
+  173 ms median on this machine, moving with bare node.
 - Each event's recorded payload has its expected output beside it
   (`fixtures/<version>/<name>.expected.json`, `null` = no output), replayed by
   `src/hook/run.test.ts`.

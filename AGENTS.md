@@ -1,7 +1,7 @@
 # agent-hub — agent instructions
 
-A local coordination hub for coding agents (Claude Code, Codex, OpenCode,
-Gemini CLI, Hermes) working **in the same repository**: a registry of who is
+A local coordination hub for the coding agents (Claude Code, Codex, OpenCode,
+Gemini CLI, Hermes) **on one machine**, in any project: a registry of who is
 active, messages between agents, claims on files / symbols / shared
 resources, and `hub_who_owns`. Design, rationale and phase plan:
 [`docs/design.md`](docs/design.md).
@@ -36,15 +36,19 @@ session? No need to read it again.
 
 ## Architecture
 
-One SQLite file per repo at `<git common dir>/agent-hub.db` (shared by every
-worktree, never committed). **No daemon:** every agent starts its own stdio
-MCP server process; all of them open the same file (WAL + busy timeout).
+One SQLite file per machine: `%LOCALAPPDATA%\agent-hub\hub.db` on Windows,
+`~/.agent-hub/hub.db` elsewhere (`AGENT_HUB_DB` overrides). **No daemon:** every
+agent starts its own stdio MCP server process; all of them open the same file
+(WAL + busy timeout). An agent's **project** is its repo's git common dir, null
+outside a repo. Messages cross projects; file, dir and symbol claims never do;
+resource claims (`res:`) are machine-wide.
 
 ```
 src/core/      harness-agnostic domain, fully unit-tested:
   schemas/       the datatypes (docs/datatypes.md)
   db/            open, migrate, rows (decoders), tx, poll (data_version waits)
-  agents/        register, heartbeat, liveness + sweep, list
+  location.ts    where the machine's hub file is; project.ts: which repo a session is in
+  agents/        register, default names, heartbeat, liveness + sweep, list, prune
   claims/        overlap (pure), claim/release, who_owns/check_conflicts
   messages/      send/reply/withdraw, ask, inbox digest, read, staleness (pure), wake
   session.ts     requireSession — the caller's own registration
@@ -61,8 +65,9 @@ scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js)
 
 - Build: `npm run build` · Type check: `npm run ts-check` · Tests: `npm test`
 - Run: `node dist/mcp.js` (stdio MCP server, one per agent session) ·
-  `node dist/hub.js status | agents | who-owns <target> | wait [--agent <name>] |
-  install claude [--scope local|project|user] [--no-doorbell] [--dry-run] | uninstall claude`
+  `node dist/hub.js status | agents [--scope all|project] | who-owns <target> | wait [--agent <name>] |
+  install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run] |
+  uninstall claude [--scope user|local|project] [--dry-run]`
 - Use **npm**, never pnpm/yarn.
 
 Both gates (ts-check + tests) must be green before work is done. `ts-check`
@@ -98,6 +103,9 @@ real errors.
   write; call them BEFORE opening `withImmediateTx`, never inside it.
 - **Sweep before you read who is alive.** Any read of live agents/claims
   calls `sweepDeadSessions(ctx)` first; there is no janitor process.
+- **Two null projects are never the same project.** Compare with
+  `sameProject` (SQL: `=`, never `IS`), and filter every path-claim read by
+  project, or agents in unrelated folders share claims.
 - **Foreign ids are NOT_FOUND.** A message you are not a party to is
   indistinguishable from one that does not exist — never leak other agents'
   traffic through error messages.
