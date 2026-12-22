@@ -270,7 +270,7 @@ claimed, so ask, don't fix").
 
 ## Open questions
 
-- (Resolved 2026-10-02: the hub is its own repository at `D:\dev\agent-hub`,
+- (Resolved 2026-10-02: the hub is its own repository, `research-and-develop/agent-hub`,
   moved out of finance's `tmp/`.)
 - A quick win that needs no hub: export `PGAPPNAME=<session name>` so
   `pg_stat_activity` names the agent holding a lock.
