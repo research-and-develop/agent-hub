@@ -180,6 +180,6 @@ describe('InstallScope', () => {
   it.each(['', 'global', 'Local'])('rejects %j with the choices spelled out', (s) => {
     const r = InstallScope.safeParse(s);
     expect(r.success).toBe(false);
-    expect(r.error?.issues[0]?.message).toContain('"local" (this checkout, the default)');
+    expect(r.error?.issues[0]?.message).toContain('"user" (all your projects, the default)');
   });
 });

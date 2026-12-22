@@ -1,7 +1,8 @@
 /**
- * `hub install claude [--scope local|project|user] [--no-doorbell] [--dry-run]` and
- * `hub uninstall claude [--dry-run]`: wire agent-hub into Claude Code (its
- * MCP server and hooks) or take it out again. The work is in
+ * `hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow]
+ * [--dry-run]` and `hub uninstall claude [--scope …] [--dry-run]`: wire
+ * agent-hub into Claude Code (its MCP server, hooks and allow rule) or take it
+ * out again. The work is in
  * src/cli/install/run.ts; these parse argv and pick the agent.
  */
 import { DEFAULT_INSTALL_SCOPE, InstallScope, parseOrThrow } from '../../core/schemas';
@@ -15,19 +16,20 @@ export type DepsFor = (ctx: HubContext) => InstallDeps;
 const defaults: DepsFor = (ctx) => defaultInstallDeps(ctx.env);
 
 const SUPPORTED = ['claude'];
+const SCOPE_USAGE = ' [--scope user|local|project]';
 
 function agentOf(verb: string, { positionals }: ParsedArgs): void {
   const [agent, ...extra] = positionals;
   if (agent === undefined || !SUPPORTED.includes(agent) || extra.length > 0) {
-    throw new HubError('INVALID_INPUT', `usage: hub ${verb} claude${verb === 'install' ? ' [--scope local|project|user] [--no-doorbell]' : ''} [--dry-run] (supported agents: ${SUPPORTED.join(', ')})`);
+    throw new HubError('INVALID_INPUT', `usage: hub ${verb} claude${SCOPE_USAGE}${verb === 'install' ? ' [--no-doorbell] [--no-allow]' : ''} [--dry-run] (supported agents: ${SUPPORTED.join(', ')})`);
   }
 }
 
 export function makeInstall(depsFor: DepsFor = defaults): CliCommand {
   return {
     name: 'install',
-    summary: 'Wire agent-hub into an agent: hub install claude [--scope local|project|user] [--no-doorbell] [--dry-run].',
-    options: { scope: { type: 'string' }, 'no-doorbell': { type: 'boolean' }, 'dry-run': { type: 'boolean' } },
+    summary: 'Wire agent-hub into an agent: hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run].',
+    options: { scope: { type: 'string' }, 'no-doorbell': { type: 'boolean' }, 'no-allow': { type: 'boolean' }, 'dry-run': { type: 'boolean' } },
     run(args, ctx, io) {
       agentOf('install', args);
       const scope = args.values.scope === undefined ? DEFAULT_INSTALL_SCOPE : parseOrThrow(InstallScope, args.values.scope, '--scope');
@@ -35,6 +37,7 @@ export function makeInstall(depsFor: DepsFor = defaults): CliCommand {
         scope,
         dryRun: args.values['dry-run'] === true,
         doorbell: args.values['no-doorbell'] !== true,
+        allow: args.values['no-allow'] !== true,
       });
     },
   };
@@ -43,11 +46,12 @@ export function makeInstall(depsFor: DepsFor = defaults): CliCommand {
 export function makeUninstall(depsFor: DepsFor = defaults): CliCommand {
   return {
     name: 'uninstall',
-    summary: 'Take agent-hub out of an agent, every scope: hub uninstall claude [--dry-run].',
-    options: { 'dry-run': { type: 'boolean' } },
+    summary: 'Take agent-hub out of an agent, every scope or one: hub uninstall claude [--scope user|local|project] [--dry-run].',
+    options: { scope: { type: 'string' }, 'dry-run': { type: 'boolean' } },
     run(args, ctx, io) {
       agentOf('uninstall', args);
-      return runUninstall(ctx, io, depsFor(ctx), { dryRun: args.values['dry-run'] === true });
+      const scope = args.values.scope === undefined ? null : parseOrThrow(InstallScope, args.values.scope, '--scope');
+      return runUninstall(ctx, io, depsFor(ctx), { scope, dryRun: args.values['dry-run'] === true });
     },
   };
 }

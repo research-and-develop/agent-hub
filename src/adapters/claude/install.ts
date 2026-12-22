@@ -71,6 +71,8 @@ const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !==
 // Only what we walk is checked; everything else passes through untouched.
 const HooksShape = z.record(z.string(), z.array(z.looseObject({ hooks: z.array(z.unknown()) })));
 
+const PermissionsShape = z.looseObject({ allow: z.array(z.unknown()).optional() });
+
 /** Parse a settings file's text (null: no file yet). Refuses anything we couldn't edit safely. */
 export function parseSettings(text: string | null, file: string): JsonObject {
   if (text === null || text.trim() === '') return {};
@@ -88,6 +90,13 @@ export function parseSettings(text: string | null, file: string): JsonObject {
       { file },
     );
   }
+  if (parsed.permissions !== undefined && !PermissionsShape.safeParse(parsed.permissions).success) {
+    throw new HubError(
+      'INVALID_INPUT',
+      `${file}: "permissions" isn't in the shape Claude Code uses ({"allow": [...], "deny": [...]}). Fix it by hand, then re-run; nothing was changed.`,
+      { file },
+    );
+  }
   return parsed;
 }
 
@@ -96,6 +105,19 @@ export function isOurHook(entry: unknown): boolean {
   const args = Array.isArray(entry.args) ? entry.args.filter((a) => typeof a === 'string').join(' ') : '';
   const command = typeof entry.command === 'string' ? entry.command : '';
   return `${command} ${args}`.replace(/\\/g, '/').replace(/["']/g, '').includes(OURS);
+}
+
+/** The absolute paths our exec-form hooks run: the node executable and hook.js, each once. */
+export function recordedFiles(settings: JsonObject): string[] {
+  const hooks = HooksShape.safeParse(settings.hooks);
+  if (!hooks.success) return [];
+  const files = Object.values(hooks.data)
+    .flat()
+    .flatMap((group) => group.hooks)
+    .filter((h): h is JsonObject => isObject(h) && isOurHook(h) && Array.isArray(h.args))
+    .flatMap((h) => [h.command, Array.isArray(h.args) ? h.args[0] : undefined])
+    .filter((f): f is string => typeof f === 'string' && path.isAbsolute(f));
+  return [...new Set(files)];
 }
 
 export interface SettingsEdit {

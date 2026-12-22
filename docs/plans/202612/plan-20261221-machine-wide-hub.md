@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), J1, S1 done 2026-12-22; next: S2.
+> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), Phase 3 (J1, S1, S2) done 2026-12-22; next: V1 (human gate), then D1.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -144,7 +144,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 | 0 | Probe & storage | F0–F2 | `[x]` |
 | 1 | Project scoping | P1–P4 | `[x]` |
 | 2 | Retention | R1 | `[x]` |
-| 3 | Joined by default | J1, S1, S2 | `[/]` |
+| 3 | Joined by default | J1, S1, S2 | `[x]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
 Keep State in sync: the lowest state among the phase's tasks.
@@ -544,7 +544,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
     auto on / off / `AGENT_HUB_NAME`, folder slug outside a repo, the elsewhere count, 30
     agents in 5 projects, tool names); `hook/run.test.ts` (wording).
 
-### `[ ]` S2 — Install: user scope by default, hub tools allowed
+### `[x]` S2 — Install: user scope by default, hub tools allowed
 - **Depends on:** F0
 - **Files:** `src/adapters/claude/permissions.ts` (new, pure: add/remove our allow rule;
   +test), `src/adapters/claude/install.ts` (`DEFAULT_INSTALL_SCOPE`), `src/cli/install/run.ts`
@@ -560,7 +560,30 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   entries kept; `--no-allow`; uninstall; the dry run prints the rule; other projects'
   local installs are listed; a missing hook file is reported; `run.ts` stays under 300
   lines. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22. Only dry runs were made against the real Claude Code
+  config; the first real install is V1.
+  - **Added: `hub uninstall claude --scope <scope>`.** Plain uninstall cleans every
+    scope, so as the "remove the other project's local install" command it would also have
+    removed the new user install. The note prints `node "<dist>/hub.js" uninstall claude
+    --scope local`, to be run in each listed folder.
+  - Other projects come from `projects.<folder>.mcpServers["agent-hub"]` in
+    `.claude.json` (`InstallDeps.stateFile`; in `CLAUDE_CONFIG_DIR` when set). Skipped:
+    this project (the scope move cleans it) and folders that are gone. Not found:
+    committed project-scope installs, and local hooks with no MCP entry.
+  - `settings.permissions` in an unknown shape is refused before anything changes, like
+    `hooks`. A hand-written `mcp__agent-hub` can't be told from ours, so uninstall
+    removes it.
+  - `--no-allow` isn't remembered: a later install without it adds the rule again (as
+    with `--no-doorbell`).
+  - `--scope project` also warns that the allow rule is committed for everyone.
+  - `hub status` reports a missing recorded `hook.js` or node executable
+    (`missingHooks` in JSON), for the scopes that apply to this cwd. Install says which
+    dead hooks it replaces.
+  - Files: `adapters/claude/permissions.ts`, `cli/install/otherInstalls.ts`,
+    `cli/install/where.ts`; tests in `permissions.test.ts`, `cli/install/userScope.test.ts`
+    and `run.test.ts` on the shared `installKit.ts`.
+  - For D1: README, AGENTS.md (Commands) and `claude-code-adapter.md` still say the
+    default scope is `local`, and don't mention `--no-allow` or `uninstall --scope`.
 
 ---
 

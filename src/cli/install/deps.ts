@@ -22,9 +22,12 @@ export interface InstallDeps {
   distDir: string;
   /** Claude Code's config dir: CLAUDE_CONFIG_DIR, else ~/.claude. */
   configDir: string;
+  /** Claude Code's state file (MCP servers per project): `.claude.json` in CLAUDE_CONFIG_DIR, else in the home folder. */
+  stateFile: string;
 }
 
 export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
+  const customDir = env.CLAUDE_CONFIG_DIR?.trim();
   return {
     fs: nodeSettingsFs,
     claude: nodeClaudeRunner(env),
@@ -32,6 +35,7 @@ export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
     exists: existsSync,
     node: process.execPath,
     distDir: path.dirname(path.resolve(process.argv[1] ?? '.')),
-    configDir: env.CLAUDE_CONFIG_DIR?.trim() || path.join(os.homedir(), '.claude'),
+    configDir: customDir || path.join(os.homedir(), '.claude'),
+    stateFile: path.join(customDir || os.homedir(), '.claude.json'),
   };
 }
