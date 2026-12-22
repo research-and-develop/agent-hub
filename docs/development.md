@@ -120,6 +120,7 @@ Never work around the policy itself: that is the machine owner's call.
 | --- | --- | --- |
 | `AGENT_HUB_DB` | Windows `%LOCALAPPDATA%\agent-hub\hub.db`, elsewhere `~/.agent-hub/hub.db` | Override the machine-wide hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). A network share or OneDrive path logs a warning. |
 | `AGENT_HUB_NAME` | none | Auto-register under this name as soon as the MCP client connects (set per terminal); if that fails, on the first tool call that needs a session. Invalid names are ignored with a warning. |
+| `AGENT_HUB_AUTO_REGISTER` | `1` | `0` (also `false` / `no` / `off`) stops the MCP server joining under a default name (`<repo-folder>-<n>`, outside a repo `<folder>-<n>`); the session then waits for `hub_register`. `AGENT_HUB_NAME` still registers. Unknown values warn and keep it on. The CLI and hooks never register. |
 | `CLAUDE_PID` | set by Claude Code | Read, never set: the Claude Code process a hook or Bash command belongs to (`src/adapters/claude/harnessPid.ts`). The MCP server doesn't get it and uses its parent pid. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Read, never set: Claude Code's config dir; `hub install claude --scope user` writes hooks to `settings.json` there. |
 | `AGENT_HUB_RETENTION_DAYS` | `30` | Days the hub keeps ended sessions, released claims and quiet threads (a positive integer; anything else warns and uses 30). Sessions that never sent, received or claimed anything go after 1 day. |

@@ -9,7 +9,7 @@ import { createHubContext } from '../core/context';
 import { startSessionRuntime } from './runtime';
 import { createHubServer } from './server';
 
-const ctx = createHubContext({ cwd: process.cwd(), env: process.env });
+const ctx = createHubContext({ cwd: process.cwd(), env: process.env, defaultNames: true });
 const server = createHubServer(ctx);
 const runtime = startSessionRuntime(ctx);
 

@@ -9,7 +9,8 @@
  *
  * `session` is this process's own registration. One MCP server process is
  * one agent session: it registers once, heartbeats on a timer, and ends the
- * session when it exits. The CLI never registers.
+ * session when it exits. The CLI and hooks never register: only a context
+ * created with `defaultNames` (the MCP server) joins under a default name.
  */
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -50,6 +51,24 @@ export interface SessionState {
   linked: boolean;
 }
 
+/**
+ * How a session joins without `hub_register` (`session.ts`):
+ * AGENT_HUB_NAME → that name; else, in the MCP server, a default name
+ * unless AGENT_HUB_AUTO_REGISTER turns it off; else not at all.
+ */
+export type AutoRegister = { mode: 'named'; name: AgentName } | { mode: 'default' } | { mode: 'off' };
+
+const OFF = /^(0|false|no|off)$/i;
+const ON = /^(1|true|yes|on)?$/i;
+
+/** AGENT_HUB_AUTO_REGISTER: on unless 0/false/no/off; anything unknown warns and stays on. */
+export function autoRegisterFromEnv(env: NodeJS.ProcessEnv): { on: boolean; warning: string | null } {
+  const raw = env.AGENT_HUB_AUTO_REGISTER?.trim() ?? '';
+  if (OFF.test(raw)) return { on: false, warning: null };
+  if (ON.test(raw)) return { on: true, warning: null };
+  return { on: true, warning: `AGENT_HUB_AUTO_REGISTER must be 1 or 0 (also true/false, yes/no, on/off), not "${raw}"; auto-registration stays on.` };
+}
+
 export interface HubContext {
   readonly cwd: string;
   readonly log: Logger;
@@ -58,8 +77,8 @@ export interface HubContext {
   readonly ppid: Pid | null;
   readonly env: NodeJS.ProcessEnv;
   readonly git: GitPort;
-  /** AGENT_HUB_NAME: register automatically under this name on first use. */
-  readonly autoName: AgentName | null;
+  /** How this session joins without `hub_register`. */
+  readonly autoRegister: AutoRegister;
   readonly session: SessionState;
   now(): EpochMs;
   isPidAlive(pid: number): boolean;
@@ -99,6 +118,8 @@ export function createHubContext(opts: {
   findGitDirs?: GitDirFinder;
   /** How to find the project. Default `projectOf` (the walk); tests fix it. */
   findProject?: ProjectFinder;
+  /** Join under a default name when AGENT_HUB_NAME is unset: the MCP server only. */
+  defaultNames?: boolean;
 }): HubContext {
   const log = opts.log ?? createLogger('agent-hub');
   let location: HubLocation | undefined;
@@ -106,6 +127,13 @@ export function createHubContext(opts: {
   const rawName = opts.env.AGENT_HUB_NAME?.trim();
   const named = rawName ? AgentName.safeParse(rawName) : null;
   if (named && !named.success) log.warn('AGENT_HUB_NAME is not a valid agent name; ignoring it', { value: rawName });
+  let autoRegister: AutoRegister = { mode: 'off' };
+  if (named?.success) autoRegister = { mode: 'named', name: named.data };
+  else if (opts.defaultNames) {
+    const policy = autoRegisterFromEnv(opts.env);
+    if (policy.warning) log.warn(policy.warning);
+    if (policy.on) autoRegister = { mode: 'default' };
+  }
 
   let gitDirs: GitDirs | undefined;
   const findGitDirs = opts.findGitDirs ?? locateGitDirs;
@@ -133,7 +161,7 @@ export function createHubContext(opts: {
     ppid: Pid.safeParse(opts.ppid ?? process.ppid).data ?? null,
     env: opts.env,
     git: opts.git ?? createGitPort(opts.cwd),
-    autoName: named?.success ? named.data : null,
+    autoRegister,
     session: { id: null, clientKind: null, harness: null, linked: false },
     now: opts.now ?? nowMs,
     isPidAlive: opts.isPidAlive ?? isPidAlive,

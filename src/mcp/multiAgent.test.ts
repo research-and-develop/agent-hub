@@ -70,6 +70,16 @@ describe('two agents through MCP', () => {
     expect(String(bad.data)).toContain('res:<kind>/<name>');
   });
 
+  it('default names: the server joins at the handshake; hub_register renames it', async () => {
+    const ctx = hub.agent({ project: 'D:\\dev\\x', defaultNames: true });
+    const agent = await connect(ctx, 'claude-code');
+    expect((await agent.call('hub_claim', { target: 'res:port/5173', reason: 'dev server' })).isError).toBe(false);
+    const other = await connect(hub.agent(), 'codex');
+    await other.call('hub_register', { name: 'peer', task: 't' });
+    expect((await other.call('hub_who_owns', { target: 'res:port/5173' })).data.owners.map((o: { agent: string }) => o.agent)).toEqual(['x-1']);
+    expect((await agent.call('hub_register', { name: 'web', task: 'the web app' })).data).toMatchObject({ name: 'web', renamed: true });
+  });
+
   it('the runtime ends the session on exit and releases its claims', async () => {
     const ctx = hub.agent();
     const runtime = startSessionRuntime(ctx, 60_000);

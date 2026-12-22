@@ -12,7 +12,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 
 > ## 🚧 ACTIVE
 > Decisions confirmed with the user 2026-12-21. Attack passes 1–3 folded in (seven
-> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22); next: J1.
+> reviewers in all). Phases 0–2 done (Phase 0, P1, P3, R1 2026-12-21; P2, P4 2026-12-22), J1 done 2026-12-22; next: S1, S2.
 
 - **Created:** 2026-12 · **design.md phase:** new **2b**, between 2 (Claude Code adapter)
   and 3 (more adapters); D1 adds it to design.md's phase list without renumbering.
@@ -144,7 +144,7 @@ related: [plan-20261217-claude-code-adapter, claude-code-adapter]
 | 0 | Probe & storage | F0–F2 | `[x]` |
 | 1 | Project scoping | P1–P4 | `[x]` |
 | 2 | Retention | R1 | `[x]` |
-| 3 | Joined by default | J1, S1, S2 | `[ ]` |
+| 3 | Joined by default | J1, S1, S2 | `[/]` |
 | 4 | Live verification & docs | V1, D1 | `[ ]` |
 
 Keep State in sync: the lowest state among the phase's tasks.
@@ -452,7 +452,7 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
 
 ## Phase 3 — Joined by default
 
-### `[ ]` J1 — Auto-registration with a default name
+### `[x]` J1 — Auto-registration with a default name
 - **Depends on:** P4
 - **Files:** `src/core/agents/register.ts` (name chooser and name kind inside the
   transaction; revive; skip an auto registration when the harness pid is held),
@@ -469,7 +469,36 @@ indexes: agents (project) WHERE ended_at IS NULL; agents (ended_at); messages (c
   under a new default name if a live agent took it; an explicit one gets CONFLICT as
   today; a second server for a Claude process whose pid is held makes no row; the opt-out
   leaves the session unregistered with today's nudge. Both gates green.
-- **Notes:**
+- **Notes:** done 2026-12-22.
+  - `ctx.autoRegister` (`named` | `default` | `off`) replaces `ctx.autoName`. Only a
+    context created with `defaultNames: true` (`src/mcp/index.ts`) gets `default`; the CLI
+    and hooks stay `off`. `autoRegisterFromEnv` takes 0/false/no/off; unknown values
+    warn and keep it on.
+  - `AGENT_HUB_NAME` is an explicit name (`name_auto = 0`) and still registers with
+    `AGENT_HUB_AUTO_REGISTER=0`: the opt-out only stops default names.
+  - `registerSession(ctx, { name: { kind: 'explicit', name } | { kind: 'auto', prefer? }, task, kind })`;
+    `registerAgent` (`hub_register`) is the explicit wrapper and writes `name_auto = 0`.
+    The revive passes the row's own kind. `autoRegister()` was removed.
+  - Default names: `agents/defaultName.ts`. The stem is `projectDisplayName` (the main
+    repo's folder, shared by its worktrees) or the cwd's folder; a drive root falls back
+    to `agent`.
+  - Added beyond the plan: ended rows of the session's own harness process don't hold
+    their name, so an MCP server restarted inside one Claude process gets its old default
+    name at once instead of waiting 3 minutes.
+  - A new default-named session whose harness pid a live server holds throws
+    NOT_REGISTERED (`why: 'harness-held'`), naming the holder; nothing was written yet.
+    A revive in that state still goes unlinked, as before. Not added: a heartbeat retry.
+    The next tool call tries again.
+  - Open questions to an ended default-named session stay with it, even after a restart
+    in the same Claude process. A follow-up could let them follow inside one harness
+    process.
+  - Env row `AGENT_HUB_AUTO_REGISTER` added to `development.md` (as R1 did for retention).
+  - Left for S1: the SessionStart text for an unregistered session still says to call
+    `hub_register`; `hub_register`'s description still says everything needs it.
+  - Tests: `agents/defaultName.test.ts` (slugs, stem, env values),
+    `agents/autoRegister.test.ts` (joining, reuse after 3 min, restart in one process,
+    revive both ways, held pid, opt-out, CLI never joins, heartbeat never joins),
+    `mcp/multiAgent.test.ts` (join at the handshake, then rename).
 
 ### `[ ]` S1 — The hub offered as the preferred agent channel
 - **Depends on:** J1, P3

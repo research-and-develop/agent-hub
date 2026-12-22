@@ -118,7 +118,7 @@ describe('requireSession', () => {
 
   it('an invalid AGENT_HUB_NAME is ignored with a warning', () => {
     const ctx = testHubContext({ env: { AGENT_HUB_NAME: 'has space' } });
-    expect(ctx.autoName).toBeNull();
+    expect(ctx.autoRegister).toEqual({ mode: 'off' });
     expect(ctx.logs.join('\n')).toContain('AGENT_HUB_NAME');
   });
 });

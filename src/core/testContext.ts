@@ -62,6 +62,8 @@ export interface TestContextOptions {
    * git dirs found for real as before.
    */
   project?: string | null;
+  /** Join under a default name when unregistered, as the MCP server does. Default false. */
+  defaultNames?: boolean;
 }
 
 /** How often a context asked each port: hook paths must stay at zero git. */
@@ -120,6 +122,7 @@ export function testHubContext(opts: TestContextOptions = {}): HubContext & { lo
       calls.findProject++;
       return findProject(cwd, env);
     },
+    ...(opts.defaultNames ? { defaultNames: true } : {}),
   });
   return Object.assign(ctx, { logs, calls });
 }
