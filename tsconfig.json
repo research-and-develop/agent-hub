@@ -13,6 +13,8 @@
     // No enums / namespaces / parameter properties: every file stays runnable
     // under Node's built-in type stripping (scripts/build.ts runs that way).
     "erasableSyntaxOnly": true,
+    // Scripts of several files run the same way, and Node needs the extension.
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,

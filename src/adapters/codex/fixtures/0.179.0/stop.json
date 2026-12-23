@@ -1,0 +1,13 @@
+{
+  "arguments": {
+    "event": "Stop",
+    "cwd": "C:\\work\\repo",
+    "session_id": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "turn_id": "01a2a3cc-b687-7ca3-aa1e-4f40befe4d67",
+    "stop_hook_active": false
+  },
+  "_meta": {
+    "threadId": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "progressToken": 9
+  }
+}

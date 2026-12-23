@@ -1,0 +1,28 @@
+{
+  "arguments": {},
+  "_meta": {
+    "callId": "x3",
+    "x-codex-turn-metadata": {
+      "session_id": "01a2a3cc-b654-7181-b700-127426728eaa",
+      "thread_id": "01a2a3cc-b807-7d51-89cb-e19a09818181",
+      "reasoning_effort": "medium",
+      "turn_id": "01a2a3cc-b818-74d2-a2ae-09a312fa131f",
+      "parent_thread_id": "01a2a3cc-b654-7181-b700-127426728eaa",
+      "model": "gpt-6-sol",
+      "turn_started_at_unix_ms": 1798044432410,
+      "subagent_kind": "thread_spawn",
+      "thread_source": "subagent",
+      "sandbox": "none",
+      "sandbox_mode": "danger-full-access",
+      "auto_review_enabled": false,
+      "node_repl_auto_review_required": true,
+      "node_repl_disabled": false,
+      "codex_version": "0.179.0"
+    },
+    "threadId": "01a2a3cc-b807-7d51-89cb-e19a09818181",
+    "sessionId": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "windowId": "01a2a3cc-b807-7d51-89cb-e19a09818181:0",
+    "itemId": "fc_01a2a3cc-b890-7b61-85cf-fef8b4fd3e6d",
+    "progressToken": 1
+  }
+}

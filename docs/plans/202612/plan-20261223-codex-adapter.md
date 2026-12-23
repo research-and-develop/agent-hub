@@ -11,7 +11,7 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## DRAFT
-> Nothing is built; reviewed twice, ready to start with F0, F1 and F2. The mechanism was proven on the real Codex 0.179.0 with a
+> Phase 0 is done except F2, which is next; reviewed three times. The mechanism was proven on the real Codex 0.179.0 with a
 > scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -35,8 +35,9 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
    out. The queued text says it is from agent-hub and not the user, and never
    carries another agent's words.
 3. **The 60 s after a window closes are accepted** (E25): a wake may then start a turn
-   nobody sees. No rule in the code; the reference doc says so. The user also accepted that such
-   a turn may wait longer when it needs an approval (E29).
+   nobody sees. Accepted too: the same for a session left with `/new` or `/clear` (E25, E42),
+   while the user works in the next one. No rule in the code; the reference doc says so. Such
+   a turn may wait longer when it needs an approval (E29), also accepted.
 
 Carried over from the Claude Code adapter, told to the user, no objection: user
 scope, hub tools run without a prompt (`--no-allow` leaves that out), subagents
@@ -81,6 +82,17 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E29 | A turn that waits for an approval is not unloaded: still there 90 s after its window closed. Resuming the thread shows the request | TUI + app-server |
 | E30 | Refusing an approval interrupts the turn, and `Stop` does not fire | TUI |
 | E31 | A queued message looks exactly like one the user typed: same box, same mark | TUI (screenshot) |
+| E32 | A subagent sends only `PreToolUse` and `PostToolUse`: no `SessionStart`, `UserPromptSubmit` or `Stop`. Its model calls carry the root's `_meta.sessionId` and its own `threadId`; its hook calls carry the root's `session_id`. Seen with `gpt-6-sol`, whose default tools include subagents, and with `gpt-5.5` and `multi_agent_v2` on | F0 script |
+| E33 | After a compaction `SessionStart` comes with the next prompt, not before: `source` is `compact`, same thread, same server. Resuming a thread that is still loaded: none at all | F0 script |
+| E34 | Archive, unarchive and resume at once: the old server was gone 0.14 to 0.2 s before the new one started | F0 script, 4 runs |
+| E35 | `Stop` does not fire after an interrupt or after a turn that failed (model errors 400 and 500) | F0 script |
+| E36 | When *another* Stop hook holds the turn, ours runs in parallel and its answer (none) changes nothing. No `UserPromptSubmit` follows: the next call of ours is the next tool call, or the `Stop` with `stop_hook_active` true. The turn id stays the same | F0 script |
+| E37 | In a shared process, a server started for the second window gets the **first** window's environment | F0 script, two hidden windows |
+| E38 | The PostToolUse round trip added nothing measurable: medians -15 to +7 ms on calls of about 90 to 120 ms (75 per side and run, alternating), so it is below the noise. Our server answered at once, so the hub's own work comes on top | F0 script, 4 runs |
+| E39 | When a hook times out Codex goes on at once and sends `notifications/cancelled` with the call's request id. The late answer never reaches the model, and the server keeps running | F0 script |
+| E40 | A queued message fires `UserPromptSubmit` with a new turn id, like a typed one | F0 script (`wake`), TUI |
+| E41 | A message queued after an interrupt, or during a turn that is then interrupted, does not start (13 s watched). It ran within 0.1 s after the next normal turn ended | F0 script (`wake`) |
+| E42 | A thread its only client has left runs a queued message like any idle one (9.5 s without the shared process) | F0 script (`wake`) |
 
 ## Key contracts
 
@@ -89,7 +101,7 @@ read in `openai/codex` at `rust-v0.179.0`.
   session" breaks silently. F2 adds a test that names this reason.
 - **C2. The hub session id is the root thread's id** (E15, E23). A process whose
   `_meta.threadId` equals the root id (a hook's `session_id`, a model call's
-  `_meta.sessionId`) **owns** the row. Any other process is a subagent's: it
+  `_meta.sessionId`) **owns** the row. Any other process is a subagent's (E32): it
   **borrows** the root's row, so its tools and its edit gate act as the main agent,
   as in Claude Code. A borrower never registers, renames, revives, heartbeats,
   waits or ends the session, and its other hooks answer with nothing. It checks on
@@ -109,8 +121,11 @@ read in `openai/codex` at `rust-v0.179.0`.
   user approve again. Behaviour changes happen in the server, not in `hooks.json`.
 - **C7. A hook call never delivers late or blocks the server.** It works on a hook
   context (500 ms busy timeout, no git process), and commits no cursor once it is
-  cancelled or 5 s old. A process's first call counts from the process's start, because
-  Codex's clock does too (E21).
+  cancelled or 5 s old. A process's first call counts from the process's start if it
+  arrives within 10 s of it (the hook timeout), because Codex's clock then does too (E21);
+  a later first call counts from its arrival: a server can start long before the first
+  prompt (E27). The cancel is a `notifications/cancelled` with the
+  call's request id (E39).
 
 ---
 
@@ -125,7 +140,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Foundations | F0–F3 | `[ ]` |
+| 0 | Foundations | F0–F3 | `[/]` |
 | 1 | Delivery and gate | H1–H3 | `[ ]` |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
@@ -175,13 +190,15 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   `env_vars` with `CODEX_HOME`, `CODEX_SQLITE_HOME`, `AGENT_HUB_DB`,
   `AGENT_HUB_LOG_LEVEL`, `AGENT_HUB_AUTO_REGISTER`, `AGENT_HUB_RETENTION_DAYS` (E7);
   and, unless `--no-allow`, `default_tools_approval_mode = "approve"`.
-  `AGENT_HUB_NAME` is left out: in the shared process every session would get the same one.
+  `AGENT_HUB_NAME` is left out: in the shared process every session would get the same one (E37).
+  The other hub variables also come from whichever window started the shared process: a
+  change needs `codex app-server daemon restart`, and the docs say so (D1).
 
 ---
 
 ## Phase 0 — Foundations
 
-### `[ ]` F0 — Repeatable probe, and the questions a script can answer
+### `[x]` F0 — Repeatable probe, and the questions a script can answer
 - **Depends on:** —
 - **Files:** `scripts/probe-codex/` (new: fake model, driver, README),
   `src/adapters/codex/fixtures/<version>/`
@@ -202,10 +219,21 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **Acceptance:** real payloads for the five events are committed, plus a subagent's;
   every question has an answer with its evidence in Notes; tasks that an answer
   changes are updated and re-attacked before coding.
-- **Notes:** 0.180.0 was already tagged on 2026-12-23. If the installed version has
-  moved, probe that one too.
+- **Notes:** done 2026-12-23 on 0.179.0. `node scripts/probe-codex/index.ts` asks everything in
+  about half a minute. The recorded payloads include the handshake and model calls, for F2.
+  1. Yes; yes; C2 holds (E32).
+  2. E33, E34; a fork has a new id and server, `source` `fork`.
+  3. No, in every case tried (E30, E35).
+  4. E36.
+  5. The window that started the shared process (E37).
+  6. Below what the probe can measure (E38); H1 measures the real handler.
+  7. Yes (E39).
+  - The recorded calls are what Codex sent, except that the temp folder reads `C:\work\repo`.
+  - Off in the probe: plugins and apps. Codex otherwise clones its plugin list from GitHub at
+    every start with a new home.
+  - 0.180.0 was already tagged on 2026-12-23. Before the version check is raised, run the script on it.
 
-### `[ ]` F1 — Share what isn't Claude-specific
+### `[x]` F1 — Share what isn't Claude-specific
 - **Depends on:** —
 - **Files:** `src/adapters/shared/` (new: `framing.ts`, `digest.ts`, `hold.ts`,
   `gate.ts`, `orient.ts`, `hookContext.ts` from `src/hook/context.ts`,
@@ -220,7 +248,10 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   Claude's JSON. A move, not a rewrite.
 - **Acceptance:** Claude tests change only in import paths, no fixture or expected
   output changes; `adapters/shared` imports only core.
-- **Notes:**
+- **Notes:** done 2026-12-23. `shared/gate.ts` returns a decision per file (`decideEdit`), so H2
+  can check many files before it words one answer. Two parts of the orientation stay with Claude: how a session
+  with no row will join, and the schema warning. A guard keeps `shared/` free of any harness's code. 77 test files green; test
+  files changed in import lines only.
 
 ### `[ ]` F2 — The server learns about callers
 - **Depends on:** F1
@@ -231,7 +262,9 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **Steps:**
   - Parse `_meta` leniently (`threadId`, `sessionId`, `callId`) and pass it to a
     tool's `call`, with a signal that says when the call was cancelled. An unreadable
-    `_meta` is dropped, never a failed call.
+    `_meta` is dropped, never a failed call. For a Codex client, a call without a usable
+    `threadId` never joins by itself (`requireSession` would, and a subagent would become an
+    agent of its own): it answers `NOT_REGISTERED`.
   - Let the tool list depend on the client; a listing may carry `_meta`. The hook
     tool is listed and callable only for Codex from 0.179.0.
   - For those clients skip registering at `initialized`, then own or borrow (C2).
@@ -245,7 +278,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   subagent is refused, and so is its `hub_claim` when the root's process is dead but not
   yet swept; a resumed thread keeps its name, task and chosen-name flag; with two live
   processes on one thread the last caller holds the row, the other doesn't touch it, and
-  its exit leaves the row alive; a cancelled call sees its signal; a model call to `codex_hook` is refused;
+  its exit leaves the row alive; a Codex call without `threadId` creates no row; a cancelled call sees its signal; a model call to `codex_hook` is refused;
   `server/discover` still answers -32601, with C1's reason in the test.
 - **Notes:**
 
@@ -267,7 +300,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
      interface shows no way to ask whether anyone is watching a thread. Waiting before the wake
      doesn't help: the window may close during the wait.
   2. *`/new`, `/clear`, `/side`:* the thread left by `/new` or `/clear` is unloaded and stops being
-     wakeable (E25, E26). `/side` keeps its parent loaded and wakeable, and is wakeable itself.
+     wakeable (E25, E26), after the same 60 s as a closed window. Tried 66 s after `/new` only;
+     that it is wakeable before follows from E42. `/side` keeps its parent loaded and wakeable, and is wakeable itself.
      To a hook a side conversation looks like a fork (E27), so it joins as its own agent.
   3. *Approving:* E28. The user noticed nothing on screen when hooks ran. A wake looks typed
      by the user (E31).
@@ -280,6 +314,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 ### `[ ]` H1 — Dispatch, orientation, digest, hold
 - **Depends on:** F0, F1, F2
 - **Files:** `src/adapters/codex/{payloads,dispatch,output,capabilities}.ts` (+tests),
+  `src/adapters/codex/codexCli.ts` (+test: find and run `codex`, for H3 and I1),
   `src/adapters/codex/events/{sessionStart,inTurn,stop}.ts` (+tests), stubs
   `events/editGate.ts` and `waker.ts`, `src/mcp/codexHook.ts` (+test)
 - **Steps:** decode the arguments with a schema per event, own or borrow, record that
@@ -288,7 +323,10 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   the agent's name; only that step uses the server's own context, which may create or
   migrate the file and ask git for the worktree. The digest
   skips results of our own tools (E19). The hold follows the Claude rules,
-  `stop_hook_active` included. Every call also tells the waker "busy" or "turn
+  `stop_hook_active` included. Every call of the root that has a `turn_id`, `Stop` included,
+  records the turn (`noteTurn`) before the waker hears of it: the slot is refused to an older
+  turn. Past C7's deadline the orientation is asked for without a `source`, so it doesn't
+  rewind a cursor. Every call also tells the waker "busy" or "turn
   allowed to end". Capability: `turn-end` from 0.179.0.
 - **Acceptance:** each of the five fixtures has a hand-written, non-empty expected
   output for a hub with something to say, and an empty one for a quiet hub; a
@@ -297,7 +335,10 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   throw, a bad payload, a locked DB and a newer schema all give empty content within
   2 s; a call past its deadline or cancelled moves no cursor, a slow server start
   included; in a fresh process `Stop` or `PostToolUse` as the first call joins the
-  session, with the repo's root as its worktree even from a subfolder.
+  session, with the repo's root as its worktree even from a subfolder; a first call minutes
+  after the process started still delivers. Launcher table tests: on Windows a `.exe`
+  directly, or the native `codex.exe` behind npm's `.cmd` shim, never one an old update left
+  behind; elsewhere the file on PATH.
 - **Notes:**
 
 ### `[ ]` H2 — Edit gate for patches
@@ -319,23 +360,29 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
 ### `[ ]` H3 — Idle wake
 - **Depends on:** H1, F3
-- **Files:** `src/adapters/codex/{waker,codexCli}.ts` (+tests),
+- **Files:** `src/adapters/codex/waker.ts` (+test),
   `src/adapters/codex/capabilities.ts`, `src/mcp/index.ts`, `src/core/messages/doorbellWake.ts`
   (+test), `scripts/probe-codex/`
 - **Steps:**
   - One waker per process, never in a borrower, off with `--no-wake`. An allowed `Stop`
     starts a new generation after a 1.5 s settle delay; any other call of the thread
-    ends the current one. Only the current generation may take, refresh, claim or
-    leave the slot, since they all share one pid. No time limit while the thread
-    lives. No `Stop`, no waiting.
+    ends the current one. Only the current generation may take, refresh or claim
+    the slot, since they all share one pid. **Whatever ends a generation (a call, a claim,
+    giving up) also leaves the slot and calls `refreshDelivery`**: with no `Stop` to follow,
+    others would go on reading `idle-wake`. No time limit while the thread lives. No `Stop`, no waiting: after an interrupt or a failed turn the session can't be
+    woken until its next normal turn end (E35, accepted). If another hook holds our allowed
+    `Stop`, the waker may take a thinking session for an idle one (E36). A wake sent then is
+    delayed, not lost: Codex starts it when the turn ends, or, if that turn is interrupted,
+    after the next normal one (E41). Until then that question holds no `Stop` (accepted).
   - It reuses the slot, plan and claim of `agents/waiter.ts` and
     `messages/doorbellWake.ts`. It never rejects and never throws into the server.
   - On a claim, run `codex queue --thread <own thread id> --message <text>` once, with a
     30 s limit, no shell, hidden window and piped output (stdout is the protocol).
-    Launcher: on Windows a `.exe` directly, or the native `codex.exe` behind npm's
-    `.cmd` shim; elsewhere the file found on PATH.
+    The launcher is H1's.
   - Non-zero exit: give the claim back (`notified_at`, and `stop_held_upto` if nobody
-    moved it since) and try again at the next check, three times at most. A timeout
+    moved it since), whether or not the generation is still current. The claim also gave up
+    the slot, so a generation that is still current takes it again (`takeWaiterSlot`), then
+    tries at the next check, three times at most. A timeout
     may have queued the message, so its claim stays spent. After three failures, or
     with no `codex`: stop waking for this session and drop the level to `turn-end`.
   - The text opens with `[agent-hub] Automatic message, not from the user`: nothing else on
@@ -345,11 +392,15 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   none for notices, expired questions, gone senders or over the hourly limit; two
   questions give one command; Stop, call, Stop leaves exactly one live generation
   holding the slot; a turn starting between plan and claim cancels it; F0's event
-  sequences for an interrupt and for a foreign Stop hook give no command; a failed
+  sequences for an interrupt and a failed turn give no command; one for a foreign Stop
+  hook gives at most one, and a call of the thread before it cancels it; a failed
   command leaves the question wakeable; a throwing DB and a failing spawn leave the
   server answering; the arguments hold no peer text and
   the text starts with the fixed opening; `--no-wake` never waits and stays
-  at `turn-end`. Launcher table tests for Windows and POSIX. F0's script shows a real wake.
+  at `turn-end`. Stop, prompt, then no `Stop` leaves
+  the slot empty and the level at `turn-end`, and so does a wake; a command that fails twice
+  and then works gives one wake; two wakes in a row where `Stop` is the woken turn's only call
+  after its prompt. F0's `wake` question passes with the real text.
 - **Notes:**
 
 ## Phase 2 — Install
@@ -416,7 +467,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   phase 3), `docs/development.md` (MCP tools, protocol rule C1), `README.md`,
   `AGENTS.md` (table row, commands), `src/adapters/README.md`
 - **Steps:** write with `wiki-doc`. `design.md` calls Codex a sender-side push; it is
-  now the receiver's own server that queues, so senders need no Codex knowledge.
+  now the receiver's own server that queues, so senders need no Codex knowledge. The doc
+  names the accepted limits: decision 3, E29, E35, E37.
 - **Acceptance:** doc created; `related:` links both ways; `design.md` agrees with it.
 - **Notes:**
 
@@ -445,9 +497,17 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   claim under a dead root; taking over a row lost its name, task and flag; a restarted
   server didn't rejoin; two live processes on one thread had no rule; F2 needs F1.
   The author re-read the changed parts afterwards; there was no third outside pass.
-- **Verdict:** **ready to start with F0, F1 and F2.** H1 to H3 wait for F0's and F3's
-  answers and get another attack pass if those change them. F3's answers and decision 3 came
-  after both passes and have not been attacked; do that together with F0's answers.
+- **Pass 3, 2026-12-23:** one fresh reviewer on what F0, F3 and decision 3 changed: 10 findings.
+  Checked in the code or asked of Codex (E40 to E42, E32 and E33 redone), then folded in:
+  - H3 wasn't buildable: a slot nobody left kept the level at `idle-wake`, and a retry could never
+    run because the claim gives up the slot.
+  - C7 would have treated a normal first call as late, minutes after the server started.
+  - A Codex call without `threadId` could have made a subagent an agent of its own (F2).
+  - I1 needed the launcher that H3 was going to write: now H1.
+  - A wake before an interrupt is delayed, not lost. The review feared a loss; Codex says otherwise.
+  - Decision 3 also covers `/new` and `/clear`: confirmed by the user the same day.
+  The author re-read these edits; no outside review followed them.
+- **Verdict:** **F2 can start.** H1 follows F2; then H2, H3 and I1. No question to the user is open.
 
 ## Risk register
 
@@ -457,7 +517,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **A wake looks like the user speaking** (E10). The text says otherwise, holds no
   peer words, and is limited to 6 per sender per hour. The agent could still give it
   more weight than it should; V1 looks at this.
-- **A wake in a session nobody sees** is possible for 60 s after its window closes (E25). It
+- **A wake in a session nobody sees** is possible for 60 s after its window closes, or after
+  `/new` or `/clear` (E25). It
   spends quota, and if it needs an approval it seems to wait until someone reopens the session (E29),
   live on the hub and keeping its claims all that time. Accepted (decision 3): only questions wake, at
   most 6 per sender per hour, though each such turn starts the 60 s again.

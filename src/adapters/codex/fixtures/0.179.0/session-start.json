@@ -1,0 +1,12 @@
+{
+  "arguments": {
+    "event": "SessionStart",
+    "cwd": "C:\\work\\repo",
+    "session_id": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "source": "startup"
+  },
+  "_meta": {
+    "threadId": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "progressToken": 1
+  }
+}

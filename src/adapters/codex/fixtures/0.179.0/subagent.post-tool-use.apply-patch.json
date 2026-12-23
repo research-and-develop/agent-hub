@@ -1,0 +1,13 @@
+{
+  "arguments": {
+    "event": "PostToolUse",
+    "cwd": "C:\\work\\repo",
+    "session_id": "01a2a3cc-b654-7181-b700-127426728eaa",
+    "turn_id": "01a2a3cc-b818-74d2-a2ae-09a312fa131f",
+    "tool_name": "apply_patch"
+  },
+  "_meta": {
+    "threadId": "01a2a3cc-b807-7d51-89cb-e19a09818181",
+    "progressToken": 4
+  }
+}
