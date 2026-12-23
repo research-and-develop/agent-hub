@@ -35,7 +35,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
    out. The queued text says it is from agent-hub and not the user, and never
    carries another agent's words.
 3. **The 60 s after a window closes are accepted** (E25): a wake may then start a turn
-   nobody sees. No rule in the code; the reference doc says so.
+   nobody sees. No rule in the code; the reference doc says so. The user also accepted that such
+   a turn may wait longer when it needs an approval (E29).
 
 Carried over from the Claude Code adapter, told to the user, no objection: user
 scope, hub tools run without a prompt (`--no-allow` leaves that out), subagents
@@ -73,10 +74,13 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E22 | Hooks in both `hooks.json` and `[hooks]` of `config.toml` work, with a warning at every start | source (`discovery.rs`) |
 | E23 | Codex thread ids are UUIDs (v7) that `SessionId` accepts; `codex_hook` is not caught by the `hub_` name guard | probe + `ids.ts`, `tool-names.test.ts` |
 | E24 | With a real window on the shared process, `codex queue` started a turn 0.19 to 0.25 s after the command (E9's 7 to 8 s was without it) | TUI, 0.179.0 |
-| E25 | A thread is unloaded, and its server killed, 60 s after the last window left it or its last turn ended, whichever is later. **Within those 60 s a queued message starts a turn nobody sees**, and that turn starts the 60 s again. The shared process itself stays | TUI: window closed with X, wake 5 s later ran; servers gone after 59.9 s and 65.7 s |
+| E25 | A thread is unloaded, and its server killed, 60 s after the last window left it or its last turn ended, whichever is later. **Within those 60 s a queued message starts a turn nobody sees**, and that turn starts the 60 s again. The shared process itself stays | TUI: closed with X, `/quit` and Ctrl+C, each time a wake 5 s later ran; servers gone after 59.9 s, 65.7 s and 65.5 s |
 | E26 | A message queued to an unloaded thread reports success and does nothing. It stays queued and ran 58 ms after the thread was next resumed | TUI + app-server |
 | E27 | `SessionStart` fires at the first prompt, not when the window opens. Its `source` is `startup` for a new window and for `/new`, `clear` for `/clear`, `fork` for `/side`, `resume` for a resume; each but the last has a new thread id | TUI + app-server |
 | E28 | Unapproved hooks bring up a review at start by itself, with "Trust all and continue" and "Continue without trusting (hooks won't run)" | TUI (user), wording from `codex.exe` |
+| E29 | A turn that waits for an approval is not unloaded: still there 90 s after its window closed. Resuming the thread shows the request | TUI + app-server |
+| E30 | Refusing an approval interrupts the turn, and `Stop` does not fire | TUI |
+| E31 | A queued message looks exactly like one the user typed: same box, same mark | TUI (screenshot) |
 
 ## Key contracts
 
@@ -188,7 +192,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   1. Subagent: its own server process? Do its patches reach `PreToolUse`? Do C2's ids hold?
   2. `resume`, `fork` and compaction over the app-server: which `source`, which thread
      id, and is the old server gone before the new one starts?
-  3. After an interrupt, or a turn that ends in an error: does `Stop` fire?
+  3. After an interrupt, or a turn that ends in an error: does `Stop` fire? (Not after a
+     refused approval, E30.)
   4. A `Stop` continued by *another* hook: which hook calls follow, and when?
   5. Whose environment do `env_vars` come from, with two clients on one shared process?
   6. Time added per tool call by the PostToolUse hook, against no hook (alternating
@@ -244,7 +249,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   `server/discover` still answers -32601, with C1's reason in the test.
 - **Notes:**
 
-### `[/]` F3 — Questions only a real TUI can answer (with the user)
+### `[x]` F3 — Questions only a real TUI can answer (with the user)
 - **Depends on:** F0
 - **Files:** this plan's Notes only
 - **Steps:** with F0's logging server in an isolated `CODEX_HOME`, the user watches:
@@ -264,9 +269,10 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   2. *`/new`, `/clear`, `/side`:* the thread left by `/new` or `/clear` is unloaded and stops being
      wakeable (E25, E26). `/side` keeps its parent loaded and wakeable, and is wakeable itself.
      To a hook a side conversation looks like a fork (E27), so it joins as its own agent.
-  3. *Approving:* E28. The user noticed nothing on screen when hooks ran, and wasn't sure
-     how a wake looked; V1 looks again.
-  - Not tried: `/quit` and Ctrl+C, and a turn that waits for an approval with no window.
+  3. *Approving:* E28. The user noticed nothing on screen when hooks ran. A wake looks typed
+     by the user (E31).
+  - A second run covered `/quit`, Ctrl+C (both like the X) and an approval nobody sees: it
+    was still waiting after 90 s, and showed when the session was reopened (E29).
   - **Agreed with the user:** the 60 s are accepted (decision 3), so H3 needs no extra rule.
 
 ## Phase 1 — Delivery and gate
@@ -332,7 +338,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
     moved it since) and try again at the next check, three times at most. A timeout
     may have queued the message, so its claim stays spent. After three failures, or
     with no `codex`: stop waking for this session and drop the level to `turn-end`.
-  - The text is one line, and says it may be outdated if the questions were already
+  - The text opens with `[agent-hub] Automatic message, not from the user`: nothing else on
+    screen tells it apart from typing (E31). It is one line, and says it may be outdated if the questions were already
     answered. Capability: `idle-wake` from 0.179.0.
 - **Acceptance:** tests with a fake clock and a fake runner: one wake per question;
   none for notices, expired questions, gone senders or over the hourly limit; two
@@ -340,7 +347,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   holding the slot; a turn starting between plan and claim cancels it; F0's event
   sequences for an interrupt and for a foreign Stop hook give no command; a failed
   command leaves the question wakeable; a throwing DB and a failing spawn leave the
-  server answering; the arguments hold no peer text; `--no-wake` never waits and stays
+  server answering; the arguments hold no peer text and
+  the text starts with the fixed opening; `--no-wake` never waits and stays
   at `turn-end`. Launcher table tests for Windows and POSIX. F0's script shows a real wake.
 - **Notes:**
 
@@ -450,7 +458,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   peer words, and is limited to 6 per sender per hour. The agent could still give it
   more weight than it should; V1 looks at this.
 - **A wake in a session nobody sees** is possible for 60 s after its window closes (E25). It
-  spends quota and might wait on an approval. Accepted (decision 3): only questions wake, at
+  spends quota, and if it needs an approval it seems to wait until someone reopens the session (E29),
+  live on the hub and keeping its claims all that time. Accepted (decision 3): only questions wake, at
   most 6 per sender per hour, though each such turn starts the 60 s again.
 - **Unapproved hooks fail silently** (E11). Install and `hub status` say so.
 - **An older Codex on the same home loses all its hooks** (E20) if it doesn't know
