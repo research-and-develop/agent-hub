@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../../core/z';
 
 import { readInbox } from '../../core/messages/inbox';
 import { defineTool } from '../defineTool';

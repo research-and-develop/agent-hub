@@ -5,7 +5,7 @@
  * `dist/mcp.js`, and the hook contract (JSON the agent harness parses) for
  * `dist/hub.js hook …`. A single stray line on stdout corrupts both, so
  * nothing in src/core or src/mcp may write there — guarded by
- * src/guards/no-stdout-in-core.test.ts.
+ * src/guards/no-stdout.test.ts.
  *
  * Format is one JSON object per line, so a harness that captures stderr
  * still gets machine-readable output. Level comes from AGENT_HUB_LOG_LEVEL.

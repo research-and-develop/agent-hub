@@ -14,7 +14,7 @@
  * Validity is Windows-strict even on POSIX: a path that cannot exist on
  * Windows cannot be shared by agents on Windows, so it is rejected up front.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 export const MAX_REPO_PATH = 1024;
 
@@ -59,7 +59,7 @@ export const RepoPath = z
   .overwrite(normalizeRepoPath)
   .superRefine((path, ctx) => {
     const problem = repoPathProblem(path);
-    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    if (problem) ctx.addIssue({ message: problem });
   })
   .brand<'RepoPath'>()
   .meta({

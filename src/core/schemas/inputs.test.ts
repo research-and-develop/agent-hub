@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import { z } from '../z';
 
 import { ClaimInput, RegisterInput, SendMessageInput } from './inputs';
 import { SqliteBool, jsonText } from './sqlite';
 
-const toolJsonSchema = (schema: z.ZodType) =>
-  // Exactly what the MCP SDK does when it advertises a tool's inputSchema.
-  z.toJSONSchema(schema, { target: 'draft-7', io: 'input' }) as { properties: Record<string, Record<string, unknown>> };
+const toolJsonSchema = (schema: z.AnySchema) =>
+  // Exactly what tools/list shows (mcp/defineTool.ts).
+  z.toJsonSchema(schema) as { properties: Record<string, Record<string, unknown>> };
 
 describe('SendMessageInput', () => {
   const base = { to: 'public-api', body: 'Is the split_edges lock yours?' };

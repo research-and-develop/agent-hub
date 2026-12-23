@@ -7,7 +7,7 @@
  * to H3's `stop` (which would spend the turn-end hold in a process whose
  * output nobody reads); it keeps the hub context open until it is done.
  */
-import { z } from 'zod';
+import { z } from '../../core/z';
 
 import { noteHookRan } from '../../core/agents/delivery';
 import { findSessionByHarness } from '../../core/agents/harness';

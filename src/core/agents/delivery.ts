@@ -14,7 +14,7 @@
  * re-reads the inputs and writes inside one IMMEDIATE transaction, so a stale
  * computation can never lower what another process raised.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import type { HubContext } from '../context';
 import { decodeRow } from '../db/rows';

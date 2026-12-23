@@ -1,32 +1,25 @@
-/** End to end through a real MCP client over an in-memory transport. */
+/** End to end through an MCP client, handshake included (the pipe itself: protocol/stdio.test.ts). */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LATEST_SCHEMA_VERSION } from '../core/db/migrate';
 import { testHubContext } from '../core/testContext';
 import { AgentName } from '../core/schemas';
 import { TOOL } from '../core/toolNames';
-import { createHubServer, serverInstructions } from './server';
+import { serverInstructions } from './server';
+import { connectTestClient } from './testClient';
 import { TOOLS } from './tools';
 
-async function connect(ctx = testHubContext(), clientInfo = { name: 'test', version: '0' }) {
-  const server = createHubServer(ctx);
-  const client = new Client(clientInfo);
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(a), client.connect(b)]);
-  return client;
-}
+const connect = (ctx = testHubContext(), clientInfo?: { name: string; version: string }) => connectTestClient(ctx, clientInfo);
 
 describe('agent-hub MCP server', () => {
   it('advertises its instructions and every registered tool', async () => {
     const client = await connect();
-    expect(client.getInstructions()).toBe(serverInstructions({ mode: 'off' }));
-    const { tools } = await client.listTools();
+    expect(client.instructions).toBe(serverInstructions({ mode: 'off' }));
+    const tools = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
   });
 
@@ -46,13 +39,13 @@ describe('agent-hub MCP server', () => {
 
   it('a server with default names advertises the default-name join line', async () => {
     const client = await connect(testHubContext({ defaultNames: true }));
-    expect(client.getInstructions()).toBe(serverInstructions({ mode: 'default' }));
+    expect(client.instructions).toBe(serverInstructions({ mode: 'default' }));
   });
 
   it('hub_status answers with the migrated schema version', async () => {
     const client = await connect();
-    const result = await client.callTool({ name: 'hub_status', arguments: {} });
-    const [first] = result.content as { type: string; text: string }[];
+    const result = await client.callTool('hub_status');
+    const [first] = result.content;
     expect(JSON.parse(first?.text ?? '')).toMatchObject({ dbPath: ':memory:', schemaVersion: LATEST_SCHEMA_VERSION, liveAgents: 0, liveProjects: 0, retentionDays: 30 });
   });
 
@@ -77,9 +70,9 @@ describe('agent-hub MCP server', () => {
     try {
       const ctx = testHubContext({ dbPath: path.join(blocker, 'hub.db'), ppid: 777, env: { AGENT_HUB_NAME: 'eager' } });
       const client = await connect(ctx, { name: 'claude-code', version: '2.1.352' });
-      expect((await client.listTools()).tools.length).toBe(TOOLS.length);
-      const result = await client.callTool({ name: 'hub_status', arguments: {} });
-      const [first] = result.content as { type: string; text: string }[];
+      expect((await client.listTools()).length).toBe(TOOLS.length);
+      const result = await client.callTool('hub_status');
+      const [first] = result.content;
       expect(result.isError).toBe(true);
       expect(first?.text).toMatch(/^HUB_UNAVAILABLE: /);
       expect(first?.text).toContain(blocker);

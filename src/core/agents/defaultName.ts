@@ -14,7 +14,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 
-import { z } from 'zod';
+import { z } from '../z';
 
 import type { SessionHarness } from '../context';
 import { decodeRows } from '../db/rows';

@@ -1,11 +1,11 @@
 /**
  * Claude Code hook payloads (stdin JSON), one schema per event we handle.
- * Only the fields the hub uses are declared; zod drops the rest, so the many
+ * Only the fields the hub uses are declared; the schema drops the rest, so the many
  * extra fields Claude Code sends (model, effort, a Write's whole
  * file content, ...) neither fail a parse nor cost memory. Recorded real
  * payloads: fixtures/<version>/.
  */
-import { z } from 'zod';
+import { z } from '../../core/z';
 
 import { AbsolutePath, PromptId } from '../../core/schemas';
 

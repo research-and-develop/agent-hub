@@ -4,7 +4,7 @@
  * so a column holding something its type forbids fails loudly at the read,
  * not three calls later.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { HubError } from '../errors';
 import {
@@ -103,15 +103,15 @@ export const ClaimRow = z.object({
 export type ClaimRow = z.output<typeof ClaimRow>;
 
 /** Decode one row; a mismatch is corruption or a schema/code skew → INTERNAL. */
-export function decodeRow<S extends z.ZodType>(schema: S, row: unknown, table: string): z.output<S> {
+export function decodeRow<S extends z.AnySchema>(schema: S, row: unknown, table: string): z.output<S> {
   const result = schema.safeParse(row);
   if (result.success) return result.data;
-  throw new HubError('INTERNAL', `A row in "${table}" does not match its schema:\n${z.prettifyError(result.error)}`, {
+  throw new HubError('INTERNAL', `A row in "${table}" does not match its schema:\n${result.error.message}`, {
     table,
     issues: summarizeIssues(result.error),
   });
 }
 
-export function decodeRows<S extends z.ZodType>(schema: S, rows: unknown[], table: string): z.output<S>[] {
+export function decodeRows<S extends z.AnySchema>(schema: S, rows: unknown[], table: string): z.output<S>[] {
   return rows.map((row) => decodeRow(schema, row, table));
 }

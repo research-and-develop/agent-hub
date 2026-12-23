@@ -2,14 +2,12 @@
  * The motivating scenario, end to end through real MCP clients: two agents,
  * each with its own server process context and connection, one hub file.
  */
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { sharedHub } from '../core/testContext';
 import type { HubContext } from '../core/context';
 import { startSessionRuntime } from './runtime';
-import { createHubServer } from './server';
+import { connectTestClient } from './testClient';
 
 let hub = sharedHub();
 afterEach(() => {
@@ -18,13 +16,10 @@ afterEach(() => {
 });
 
 async function connect(ctx: HubContext, clientName: string) {
-  const server = createHubServer(ctx);
-  const client = new Client({ name: clientName, version: '1.0.0' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(a), client.connect(b)]);
+  const client = await connectTestClient(ctx, { name: clientName, version: '1.0.0' });
   const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const result = await client.callTool({ name, arguments: args });
-    const texts = (result.content as { text: string }[]).map((c) => c.text);
+    const result = await client.callTool(name, args);
+    const texts = result.content.map((c) => c.text);
     return { isError: result.isError === true, data: result.isError ? texts[0] : JSON.parse(texts[0] ?? 'null'), nudge: texts[1] ?? null };
   };
   return { call };
@@ -67,7 +62,7 @@ describe('two agents through MCP', () => {
     await agent.call('hub_register', { name: 'a', task: 't' });
     const bad = await agent.call('hub_claim', { target: 'res:db', reason: 'x' });
     expect(bad.isError).toBe(true);
-    expect(String(bad.data)).toContain('res:<kind>/<name>');
+    expect(String(bad.data)).toMatch(/^INVALID_INPUT: .*res:<kind>\/<name>/s);
   });
 
   it('default names: the server joins at the handshake; hub_register renames it', async () => {

@@ -6,14 +6,14 @@
  * Read-only, best effort: the file is Claude Code's, so an entry in a shape
  * we don't know is skipped, and only its folder names are ever shown.
  */
-import { z } from 'zod';
+import { z } from '../../core/z';
 
 import { MCP_SERVER_NAME } from '../../adapters/claude/mcpServer';
 import type { InstallDeps } from './deps';
 import { samePath } from './where';
 
-const State = z.looseObject({ projects: z.record(z.string(), z.unknown()) });
-const Project = z.looseObject({ mcpServers: z.record(z.string(), z.unknown()) });
+const State = z.looseObject({ projects: z.record(z.unknown()) });
+const Project = z.looseObject({ mcpServers: z.record(z.unknown()) });
 
 /** Folders with a local install, except `here` (a scope move cleans that one) and folders that are gone. */
 export function otherLocalInstalls(deps: InstallDeps, here: string | null): string[] {

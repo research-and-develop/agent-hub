@@ -26,7 +26,7 @@
  *      is kept while those rows are, which is the retention period.
  * Never VACUUM (guard: no-vacuum.test.ts).
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import type { HubContext } from '../context';
 import { decodeRow } from '../db/rows';

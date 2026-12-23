@@ -1,13 +1,13 @@
 /**
  * Import layering:
  *
- *   core      ← zod + node builtins only. Pure, harness-agnostic.
- *   mcp       ← core, adapters, the MCP SDK.
+ *   core      ← node builtins only. Pure, harness-agnostic.
+ *   mcp       ← core, adapters.
  *   cli       ← core, adapters. NOT mcp: dist/hub.js runs on every agent
- *               tool call (hooks), so the SDK must never be bundled into it.
+ *               tool call (hooks), so the server must never be bundled into it.
  *   adapters  ← core only. Never the DB directly — via core.
  *   hook      ← core, adapters. dist/hook.js runs on every agent tool
- *               call: no SDK, no cli.
+ *               call: no mcp, no cli.
  *
  * `import type` is exempt (erased at build). Tests may also import vitest,
  * and esbuild (to bundle an entry a test runs as a real child process).
@@ -19,11 +19,11 @@ import { describe, expect, it } from 'vitest';
 import { ROOT, SRC, isTestFile, layerOf, listTsFiles, readCode, rel, valueImports } from './sourceFiles';
 
 const RULES: Record<string, { layers: string[]; packages: RegExp[] }> = {
-  core: { layers: ['core'], packages: [/^zod$/] },
-  mcp: { layers: ['core', 'mcp', 'adapters'], packages: [/^zod$/, /^@modelcontextprotocol\/sdk\//] },
-  cli: { layers: ['core', 'cli', 'adapters'], packages: [/^zod$/] },
-  adapters: { layers: ['core', 'adapters'], packages: [/^zod$/] },
-  hook: { layers: ['core', 'adapters', 'hook'], packages: [/^zod$/] },
+  core: { layers: ['core'], packages: [] },
+  mcp: { layers: ['core', 'mcp', 'adapters'], packages: [] },
+  cli: { layers: ['core', 'cli', 'adapters'], packages: [] },
+  adapters: { layers: ['core', 'adapters'], packages: [] },
+  hook: { layers: ['core', 'adapters', 'hook'], packages: [] },
   guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters', 'hook'], packages: [] },
 };
 
@@ -41,7 +41,6 @@ function violation(file: string, spec: string): string | null {
     return rule.layers.includes(layer) ? null : `${layerOf(file)} may not import ${layer} (${spec})`;
   }
   if (isTestFile(file) && /^(vitest|esbuild)(\/|$)/.test(spec)) return null;
-  if (isTestFile(file) && /^@modelcontextprotocol\/sdk\//.test(spec) && layerOf(file) === 'mcp') return null;
   return rule.packages.some((p) => p.test(spec)) ? null : `${layerOf(file)} may not import package "${spec}"`;
 }
 
@@ -53,7 +52,8 @@ describe('the layering rule itself', () => {
     ['adapters import core', at('adapters', 'claude', 'x.ts'), '../../core/schemas', null],
     ['adapters import cli', at('adapters', 'claude', 'x.ts'), '../../cli/io', 'adapters may not import cli'],
     ['adapters import mcp', at('adapters', 'claude', 'x.ts'), '../../mcp/server', 'adapters may not import mcp'],
-    ['adapters import the MCP SDK', at('adapters', 'x.ts'), '@modelcontextprotocol/sdk/server/mcp.js', 'may not import package'],
+    ['core imports a package', at('core', 'x.ts'), 'zod', 'may not import package'],
+    ['mcp imports a package', at('mcp', 'x.ts'), '@modelcontextprotocol/sdk/server/mcp.js', 'may not import package'],
     ['core imports adapters', at('core', 'x.ts'), '../adapters/harness', 'core may not import adapters'],
     ['cli imports mcp', at('cli', 'x.ts'), '../mcp/server', 'cli may not import mcp'],
     ['hook imports adapters', at('hook', 'run.ts'), '../adapters/claude/dispatch', null],

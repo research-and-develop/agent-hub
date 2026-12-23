@@ -45,11 +45,13 @@ a DB table), which a file-only claims board would never have caught.
 - **One way into the data.** The MCP server, the CLI and the adapters all go
   through `src/core`.
 - **Bundled entry points.** Hooks run on every agent tool call, so
-  `dist/hook.js` is a single minified file without the MCP SDK: 67 ms median
+  `dist/hook.js` is a single minified file with no dependencies: 67 ms median
   with a hub DB against 33 ms for bare `node` (2026-12-21, i7-12800H). The
   machine-wide file added no measurable cost (2026-12-22, alternating runs of
   both builds: 84 ms each, bare `node` 42 ms), and 20 servers heartbeating on it
-  added about 7 ms to the edit gate's median.
+  added about 7 ms to the edit gate's median. Replacing zod with `src/core/z`
+  cut the file from 508 KB to 65 KB and the hook's median from 80 to 56 ms
+  (2026-12-23, alternating runs, bare `node` 37 ms).
 
 ## Delivery levels
 

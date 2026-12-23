@@ -14,7 +14,7 @@
  * The `res:` prefix is unambiguous because ":" can never appear in a
  * RepoPath (Windows forbids it), so no file path can start with "res:".
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { RepoPath } from './repoPath';
 
@@ -51,7 +51,7 @@ const ResourceTarget = z
     if (t.resource !== 'port') return;
     const port = Number(t.name);
     if (!/^\d+$/.test(t.name) || port < 1 || port > 65535) {
-      ctx.addIssue({ code: 'custom', path: ['name'], message: 'a port resource must be a number from 1 to 65535 (e.g. "res:port/3543")' });
+      ctx.addIssue({ path: ['name'], message: 'a port resource must be a number from 1 to 65535 (e.g. "res:port/3543")' });
     }
   });
 
@@ -101,7 +101,7 @@ export const ClaimTargetString = z
     decode: (raw, ctx) => {
       const split = splitTargetString(raw);
       if (typeof split === 'string') {
-        ctx.issues.push({ code: 'custom', message: split, input: raw });
+        ctx.addIssue({ message: split });
         return z.NEVER;
       }
       return split;
@@ -111,7 +111,6 @@ export const ClaimTargetString = z
   .meta({
     description:
       'What this is about: a file "src/a.ts", a directory "src/lib/", a symbol "src/a.ts#fnName", or a shared resource "res:<db|port|process|migration|external|other>/<name>".',
-    examples: ['src/lib/db/queries/sales_estimates/listForApiFeed.ts', 'src/lib/comms/', 'src/a.ts#buildSplitOrigin', 'res:db/sales_estimate_import_items'],
   });
 
 /** The canonical storage/equality key for a target. */

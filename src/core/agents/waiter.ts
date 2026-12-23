@@ -13,7 +13,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { z } from 'zod';
+import { z } from '../z';
 
 import { decodeRow } from '../db/rows';
 import { EpochMs, MessageSeq, Pid, PromptId, SessionId } from '../schemas';

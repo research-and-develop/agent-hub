@@ -45,6 +45,7 @@ resource claims (`res:`) are machine-wide.
 
 ```
 src/core/      harness-agnostic domain, fully unit-tested:
+  z/             the schema library the datatypes are built with
   schemas/       the datatypes (docs/datatypes.md)
   db/            open, migrate, rows (decoders), tx, poll (data_version waits)
   location.ts    where the machine's hub file is; project.ts: which repo a session is in
@@ -52,7 +53,8 @@ src/core/      harness-agnostic domain, fully unit-tested:
   claims/        overlap (pure), claim/release, who_owns/check_conflicts
   messages/      send/reply/withdraw, ask, inbox digest, read, staleness (pure), wake
   session.ts     requireSession — the caller's own registration
-src/mcp/       MCP server: defineTool() + one file per tool in tools/, runtime (heartbeat timer)
+src/mcp/       MCP server: defineTool() + one file per tool in tools/, protocol/ (JSON-RPC over
+               stdio, tools only), runtime (heartbeat timer)
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
 src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/); see its README
 src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
@@ -79,13 +81,14 @@ real errors.
 - **stdout is a protocol channel.** It is the MCP transport (`dist/mcp.js`)
   and the hook JSON contract (`dist/hook.js`). Never `console.*` or
   `process.stdout` in core/mcp/adapters/hook — log via `core/log.ts` (stderr);
-  CLI commands write through `CliIo`, hooks through `src/hook/io.ts`. Guard: `no-stdout.test.ts`. A stray
+  CLI commands write through `CliIo`, hooks through `src/hook/io.ts`, the MCP
+  server through `src/mcp/protocol/stdio.ts`. Guard: `no-stdout.test.ts`. A stray
   line fails only inside a real agent, never in a unit test.
-- **Layering:** `core` imports only zod and `node:*`; `adapters` only core;
-  `mcp` adds adapters and the MCP SDK; `cli` and `hook` add adapters and must
-  **never** import `mcp` — `dist/hook.js` runs on every agent tool call and
-  `dist/hub.js` in the background, so the SDK must not be bundled into
-  either. Guard: `layering.test.ts`.
+- **Layering:** no layer imports a package. `core` imports only `node:*`;
+  `adapters` only core; `mcp` adds adapters; `cli` and `hook` add adapters and
+  must **never** import `mcp` — `dist/hook.js` runs on every agent tool call
+  and `dist/hub.js` in the background, so both stay small. Guard:
+  `layering.test.ts`.
 - **Every important value is a datatype from `src/core/schemas`**, parsed at
   every boundary (tool args, argv, hook payloads, git output, SQLite rows).
   No `as <Brand>` casts (mint with `Schema.parse`), no ad-hoc `z.string()` in
@@ -111,9 +114,10 @@ real errors.
   traffic through error messages.
 - **Schema changes are migrations**, append-only once released. Never let an
   old binary write a newer schema (`SCHEMA_TOO_NEW`).
-- **Windows first, no native modules**; runtime deps are an allowlist with no
-  install scripts. **Never bump `vite` or work around Smart App Control**
-  without reading [Dependencies](docs/development.md#dependencies) first.
+- **Windows first, no native modules, no runtime dependencies**: schemas are
+  `src/core/z`, the MCP protocol is `src/mcp/protocol`. **Never bump `vite` or
+  work around Smart App Control** without reading
+  [Dependencies](docs/development.md#dependencies) first.
 - **Small modules.** 300 lines per file, 500 per test file, no whitelist
   (guard: `size-budget.test.ts`). Over budget → split, one operation per file.
 

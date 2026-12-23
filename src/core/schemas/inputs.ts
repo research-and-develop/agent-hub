@@ -5,7 +5,7 @@
  * Defaults that depend on other fields (a question's wait) are applied by the
  * operation, not here: a schema default can't know the message kind.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { AgentKind, AgentName } from './agent';
 import { MessageId } from './ids';
@@ -45,9 +45,9 @@ export type CloseReason = z.output<typeof CloseReason>;
 export const DeliveryState = z.enum(['live', 'changed-since', 'obsolete', 'expired', 'resolved', 'sender-gone']);
 export type DeliveryState = z.output<typeof DeliveryState>;
 
-const waitOnlyOnQuestions = (m: { kind?: MessageKind | undefined; wait?: unknown }, ctx: z.RefinementCtx) => {
+const waitOnlyOnQuestions = (m: { kind?: MessageKind | undefined; wait?: unknown }, ctx: z.RefineCtx) => {
   if (m.kind !== 'question' && m.wait !== undefined) {
-    ctx.addIssue({ code: 'custom', path: ['wait'], message: 'only a question waits for a reply — drop "wait" or send kind "question"' });
+    ctx.addIssue({ path: ['wait'], message: 'only a question waits for a reply — drop "wait" or send kind "question"' });
   }
 };
 
@@ -114,7 +114,7 @@ export const ReleaseInput = z
   })
   .superRefine((r, ctx) => {
     if ((r.target === undefined) === (r.all !== true)) {
-      ctx.addIssue({ code: 'custom', message: 'pass exactly one of "target" or "all: true"' });
+      ctx.addIssue({ message: 'pass exactly one of "target" or "all: true"' });
     }
   });
 export type ReleaseInput = z.output<typeof ReleaseInput>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import { z } from '../core/z';
 
 import { HubError } from '../core/errors';
 import { ClaimTargetString } from '../core/schemas';

@@ -3,16 +3,26 @@
  * timezone to get wrong); ISO strings and "15m"-style durations exist only at
  * the edges, through codecs that convert both ways.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 export const EpochMs = z.int('must be an integer epoch-milliseconds timestamp').nonnegative().brand<'EpochMs'>();
 export type EpochMs = z.output<typeof EpochMs>;
 
 export const nowMs = (): EpochMs => EpochMs.parse(Date.now());
 
+const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
+/** Date.parse alone would roll "2026-02-30" over into March. */
+function isIsoWithOffset(s: string): boolean {
+  const [, year, month, day] = ISO_RE.exec(s) ?? [];
+  if (year === undefined) return false;
+  const date = new Date(`${year}-${month}-${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.getUTCDate() === Number(day);
+}
+
 /** ISO-8601 with an explicit offset ⇄ EpochMs. A zone-less time is ambiguous, so it is refused. */
 export const IsoTimestamp = z.codec(
-  z.iso.datetime({ offset: true, error: 'must be an ISO-8601 timestamp with an offset, e.g. "2026-10-01T12:30:00Z"' }),
+  z.string().refine(isIsoWithOffset, 'must be an ISO-8601 timestamp with an offset, e.g. "2026-10-01T12:30:00Z"'),
   EpochMs,
   {
     decode: (iso) => Date.parse(iso),
@@ -79,11 +89,7 @@ export function duration(bounds: { min: number; max: number }) {
         decode: (v, ctx) => {
           const ms = typeof v === 'number' ? v : parseDurationString(v);
           if (ms === null) {
-            ctx.issues.push({
-              code: 'custom',
-              message: 'must be a duration like "90s", "15m", "2h" or "1h30m", or a number of milliseconds',
-              input: v,
-            });
+            ctx.addIssue({ message: 'must be a duration like "90s", "15m", "2h" or "1h30m", or a number of milliseconds' });
             return z.NEVER;
           }
           return ms;

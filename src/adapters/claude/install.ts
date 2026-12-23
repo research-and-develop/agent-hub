@@ -16,7 +16,7 @@
  */
 import path from 'node:path';
 
-import { z } from 'zod';
+import { z } from '../../core/z';
 
 import { HubError } from '../../core/errors';
 import type { InstallScope } from '../../core/schemas';
@@ -69,7 +69,7 @@ type JsonObject = Record<string, unknown>;
 const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 // Only what we walk is checked; everything else passes through untouched.
-const HooksShape = z.record(z.string(), z.array(z.looseObject({ hooks: z.array(z.unknown()) })));
+const HooksShape = z.record(z.array(z.looseObject({ hooks: z.array(z.unknown()) })));
 
 const PermissionsShape = z.looseObject({ allow: z.array(z.unknown()).optional() });
 

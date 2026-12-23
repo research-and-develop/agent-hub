@@ -3,9 +3,8 @@
  * process; all of them share the machine's hub DB file. stdout is the protocol
  * channel, so this file (and everything it imports) logs to stderr only.
  */
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-
 import { createHubContext } from '../core/context';
+import { serveStdio } from './protocol/stdio';
 import { startSessionRuntime } from './runtime';
 import { createHubServer } from './server';
 
@@ -23,7 +22,6 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-process.stdin.on('close', shutdown);
 
-await server.connect(new StdioServerTransport());
+serveStdio(server, ctx.log, shutdown);
 ctx.log.info('agent-hub MCP server ready', { cwd: ctx.cwd });

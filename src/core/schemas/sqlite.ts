@@ -6,7 +6,7 @@
  * Row schemas are plain `z.object`s (they strip unknown columns, so
  * `SELECT *` is safe) and accept node:sqlite's null-prototype row objects.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 /** INTEGER 0/1 ⇄ boolean. Anything else in the column is corruption, not false. */
 export const SqliteBool = z.codec(z.union([z.literal(0), z.literal(1)]), z.boolean(), {
@@ -15,13 +15,13 @@ export const SqliteBool = z.codec(z.union([z.literal(0), z.literal(1)]), z.boole
 });
 
 /** TEXT holding JSON ⇄ a value validated by `schema`. */
-export function jsonText<T extends z.ZodType>(schema: T) {
+export function jsonText<T extends z.AnySchema>(schema: T) {
   return z.codec(z.string(), schema, {
     decode: (text, ctx) => {
       try {
         return JSON.parse(text) as z.input<T>;
       } catch {
-        ctx.issues.push({ code: 'custom', message: 'column does not hold valid JSON', input: text });
+        ctx.addIssue({ message: 'column does not hold valid JSON' });
         return z.NEVER;
       }
     },

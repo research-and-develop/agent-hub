@@ -8,7 +8,7 @@
  * and recipient share a project: the sender's HEAD means nothing in another
  * repo, and two sessions outside any repo share none.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { namesBySession } from '../agents/queries';
 import { targetPath } from '../claims/overlap';

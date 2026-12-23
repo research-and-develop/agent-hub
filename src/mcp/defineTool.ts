@@ -1,10 +1,9 @@
 /**
  * The ONLY way to declare an MCP tool — this repo's `withErrorHandling`.
  *
- * - `input` is a zod object built from src/core/schemas. The SDK advertises
- *   it as JSON Schema (io: "input", so codecs show their wire form) and
- *   parses (= decodes) arguments with it, so `run` receives branded,
- *   normalised domain values.
+ * - `input` is an object schema built from src/core/schemas. It is advertised
+ *   as JSON Schema (codecs show their wire form), and arguments are parsed
+ *   (= decoded) with it, so `run` receives branded, normalised domain values.
  * - `run` returns a JSON-serialisable value; it is sent as pretty JSON text.
  * - A thrown HubError becomes an `isError` result "CODE: message" the agent
  *   can act on. Anything else is logged (stderr) and reported as INTERNAL
@@ -18,17 +17,15 @@
  * Guarded by src/mcp/tools/tools.test.ts: every file in tools/ exports a
  * defineTool result and is listed in TOOLS.
  */
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { z } from 'zod';
-
 import type { HubContext } from '../core/context';
 import { isHubError } from '../core/errors';
 import { unreadNudge } from '../core/messages/inbox';
+import { z } from '../core/z';
+import type { CallToolResult, ToolListing } from './protocol/messages';
 
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
-export interface ToolSpec<S extends z.ZodObject> {
+export interface ToolSpec<S extends z.ObjectSchema> {
   name: string;
   title: string;
   /** What the tool does AND when an agent should reach for it. */
@@ -41,10 +38,11 @@ export interface ToolSpec<S extends z.ZodObject> {
 
 export interface HubTool {
   readonly name: string;
-  readonly input: z.ZodObject;
-  /** Invoke directly (tests, CLI) with RAW args: parses them first. */
+  readonly input: z.ObjectSchema;
+  /** Run it with RAW args: parses them first. */
   call(rawArgs: unknown, ctx: HubContext): Promise<CallToolResult>;
-  register(server: McpServer, ctx: HubContext): void;
+  /** What `tools/list` shows for it. */
+  listing(): ToolListing;
 }
 
 function textResult(text: string, isError = false): CallToolResult {
@@ -64,7 +62,7 @@ function withNudge(result: CallToolResult, ctx: HubContext): CallToolResult {
   }
 }
 
-async function execute<S extends z.ZodObject>(spec: ToolSpec<S>, args: z.output<S>, ctx: HubContext): Promise<CallToolResult> {
+async function execute<S extends z.ObjectSchema>(spec: ToolSpec<S>, args: z.output<S>, ctx: HubContext): Promise<CallToolResult> {
   try {
     const value = await spec.run(args, ctx);
     const result = textResult(JSON.stringify(value ?? null, null, 2));
@@ -79,7 +77,7 @@ async function execute<S extends z.ZodObject>(spec: ToolSpec<S>, args: z.output<
   }
 }
 
-export function defineTool<S extends z.ZodObject>(spec: ToolSpec<S>): HubTool {
+export function defineTool<S extends z.ObjectSchema>(spec: ToolSpec<S>): HubTool {
   if (!TOOL_NAME_RE.test(spec.name)) throw new Error(`tool name "${spec.name}" must be snake_case`);
   return {
     name: spec.name,
@@ -87,20 +85,15 @@ export function defineTool<S extends z.ZodObject>(spec: ToolSpec<S>): HubTool {
     async call(rawArgs, ctx) {
       const parsed = spec.input.safeParse(rawArgs);
       if (!parsed.success) {
-        return textResult(`INVALID_INPUT: ${z.prettifyError(parsed.error)}`, true);
+        return textResult(`INVALID_INPUT: ${parsed.error.message}`, true);
       }
       return execute(spec, parsed.data, ctx);
     },
-    register(server, ctx) {
-      // Widen to the concrete ZodObject: the SDK's callback type is a
-      // conditional over the schema that TS cannot resolve for a generic S.
-      // The SDK parses args with this same schema, so they ARE z.output<S>.
-      const inputSchema: z.ZodObject = spec.input;
-      server.registerTool(
-        spec.name,
-        { title: spec.title, description: spec.description, inputSchema },
-        (args) => execute(spec, args as z.output<S>, ctx),
-      );
-    },
+    listing: () => ({
+      name: spec.name,
+      title: spec.title,
+      description: spec.description,
+      inputSchema: z.toJsonSchema(spec.input),
+    }),
   };
 }

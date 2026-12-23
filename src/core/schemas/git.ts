@@ -1,5 +1,5 @@
 /** Git datatypes: commit ids and branch names. */
-import { z } from 'zod';
+import { z } from '../z';
 
 /**
  * A full commit id, lowercase: 40 hex (SHA-1) or 64 hex (SHA-256 repos).
@@ -42,7 +42,7 @@ export const BranchName = z
   .max(255, 'must be at most 255 characters')
   .superRefine((name, ctx) => {
     const problem = refNameProblem(name);
-    if (problem) ctx.addIssue({ code: 'custom', message: `invalid branch name: ${problem}` });
+    if (problem) ctx.addIssue({ message: `invalid branch name: ${problem}` });
   })
   .brand<'BranchName'>();
 export type BranchName = z.output<typeof BranchName>;

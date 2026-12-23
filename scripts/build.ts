@@ -36,12 +36,5 @@ await build({
   legalComments: 'none',
   minify: true,
   logLevel: 'info',
-  // Some bundled deps are CommonJS and call require(); give ESM output one.
-  banner: {
-    js: [
-      '#!/usr/bin/env node',
-      "import { createRequire as __hubCreateRequire } from 'node:module';",
-      'const require = __hubCreateRequire(import.meta.url);',
-    ].join('\n'),
-  },
+  banner: { js: '#!/usr/bin/env node' },
 });

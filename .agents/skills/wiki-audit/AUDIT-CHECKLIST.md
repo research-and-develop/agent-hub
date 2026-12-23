@@ -130,7 +130,7 @@ patterns**, and anything you could not inspect.
 
 ## 9. Cost per call & context
 
-- `dist/hub.js` startup (≈30 ms over bare `node`); the MCP SDK not bundled
+- `dist/hub.js` startup (≈30 ms over bare `node`); `src/mcp` not bundled
   into it; no `npx` / `tsx` in hook commands.
 - Queries per tool call and per hook call; `hub wait` polling cost.
 - Tool descriptions and server `instructions`: every connected agent pays for
@@ -153,8 +153,8 @@ patterns**, and anything you could not inspect.
 
 ## 12. Dependencies & build
 
-- Runtime allowlist (`@modelcontextprotocol/sdk`, `zod`); no install scripts;
-  lockfile committed.
+- No runtime dependencies (allowlist in `dependencies.test.ts`); no install
+  scripts; lockfile committed; `npm audit` clean.
 - `overrides.vite` still loads under Smart App Control.
 - Bundles are reproducible from `npm run build`; source maps don't ship
   anything sensitive.

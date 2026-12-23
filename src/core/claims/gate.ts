@@ -17,7 +17,7 @@
  * the edited file's project count (the same path in another repo is another
  * file); worktrees of that project are then told apart.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { looksLive } from '../agents/liveness';
 import type { HubContext } from '../context';

@@ -14,7 +14,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { z } from 'zod';
+import { z } from '../z';
 
 import type { HubContext, SessionState } from '../context';
 import { AgentRow, decodeRow, decodeRows } from '../db/rows';

@@ -8,7 +8,7 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
    (`pull` < `in-turn` < `turn-end` < `idle-wake`). An unrecognised version
    falls back to `pull`, never to a guess.
 2. **Translates hook payloads.** It parses the harness's hook JSON (stdin) with
-   a zod schema, calls core, and prints exactly the JSON that harness expects
+   a schema, calls core, and prints exactly the JSON that harness expects
    on stdout. Recorded real payloads live in `<agent>/fixtures/<version>/` and
    are replayed by tests, so a harness changing its format fails a test
    instead of silently degrading delivery.

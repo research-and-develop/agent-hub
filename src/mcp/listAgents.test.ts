@@ -1,13 +1,11 @@
 /** P3 through a real MCP client: 30 agents in 5 projects stay one short answer. */
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { registerAgent } from '../core/agents/register';
 import { ClaimInput, RegisterInput } from '../core/schemas';
 import { claimTarget } from '../core/claims/claim';
 import { sharedHub } from '../core/testContext';
-import { createHubServer } from './server';
+import { connectTestClient } from './testClient';
 
 let hub = sharedHub();
 afterEach(() => {
@@ -16,13 +14,9 @@ afterEach(() => {
 });
 
 async function call(ctx: ReturnType<typeof hub.agent>, args: Record<string, unknown>) {
-  const server = createHubServer(ctx);
-  const client = new Client({ name: 'test', version: '0' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(a), client.connect(b)]);
-  const result = await client.callTool({ name: 'hub_list_agents', arguments: args });
-  const [first] = result.content as { type: string; text: string }[];
-  return first?.text ?? '';
+  const client = await connectTestClient(ctx);
+  const result = await client.callTool('hub_list_agents', args);
+  return result.content[0]?.text ?? '';
 }
 
 describe('hub_list_agents', () => {

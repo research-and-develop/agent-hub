@@ -3,7 +3,7 @@
  * as one line in a digest — so the rules are about staying readable:
  * no control characters, and one-liners really are one line.
  */
-import { z } from 'zod';
+import { z } from '../z';
 
 /** C0 controls except TAB / LF / CR, plus DEL. */
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;

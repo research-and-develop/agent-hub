@@ -4,7 +4,7 @@
  */
 import path from 'node:path';
 
-import { z } from 'zod';
+import { z } from '../z';
 
 /**
  * An absolute path in the OS's own form (`C:\work\repo`, `\\server\share\x`,

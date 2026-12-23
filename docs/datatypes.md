@@ -1,6 +1,7 @@
 # Datatypes
 
-Every important value in the hub is a zod schema in `src/core/schemas/`. The
+Every important value in the hub is a schema in `src/core/schemas/`, built with
+the hub's own small library, `src/core/z` (`z.string()`, `z.object()`…). The
 schema is the single source of truth for that value's **shape**, its
 **canonical form**, its **rules** and the **error text** an agent sees when
 it gets one wrong.
@@ -21,8 +22,8 @@ it gets one wrong.
    `encode` produces the canonical wire/storage form. For a target,
    `encode(decode(s))` **is** the DB key.
 4. **Self-explaining.** Each rule's error message says what's expected,
-   usually with an example, and `.meta({ description, examples })` puts the
-   same guidance into the JSON Schema an MCP client sees.
+   usually with an example, and `.meta({ description })` puts the same
+   guidance into the JSON Schema an MCP client sees.
 5. **Parsed at every boundary:** tool args, argv, hook payloads, git output,
    SQLite rows (`decodeRow`). Nothing is cast.
 
@@ -70,22 +71,31 @@ Operation inputs (`RegisterInput`, `SendMessageInput`, `AskInput`,
 takes one of them as its schema. Cross-field rules live in the schema (`wait` only on a `question`),
 while defaults that depend on other fields live in the operation.
 
-## Zod 4 mechanics worth knowing
+## The schema library (`src/core/z`)
 
-- **Use `.overwrite()`, not `.transform()`, inside anything a codec
-  encodes.** A transform can't run backwards, so `RepoPath` (inside
-  `ClaimTargetString`) normalises with `overwrite` and validates with
-  `superRefine`.
-- **A codec's `encode` receives the output schema's *input* type**
-  (unbranded), because encoding runs the output schema in reverse first.
-  Type encode helpers against `z.input<…>`, as `formatTarget` does.
-- **Decode failures inside a codec** push an issue and return `z.NEVER`:
-  `ctx.issues.push({ code: 'custom', message, input })`.
-- **Refinements don't wrap in zod 4.** A refined `z.object` is still a
-  `ZodObject`, so it can sit in a `discriminatedUnion` (`ResourceTarget`).
-- **The MCP SDK advertises `io: "input"`, draft-07.** Codecs show their wire
-  form, `.meta()` descriptions carry through, and transforms would be
-  invisible. `tools.test.ts` exports every tool's input the same way.
+It replaced zod (2026-12-23) to keep the hub free of runtime dependencies. The
+names follow zod's, but only what the datatypes use exists: add a method when a
+datatype needs it, with a test in `z.test.ts`.
+
+- **Normalise with `.overwrite()`.** There is no `transform`: it could not run
+  backwards, and a codec encodes. `RepoPath` (inside `ClaimTargetString`)
+  normalises with `overwrite` and validates with `superRefine`. An `overwrite`
+  must be idempotent, because it runs when encoding too.
+- **Rules run in order, and all of them report.** They are skipped only when
+  the value has the wrong shape (`Issue.fatal`), so a rule may trust its type.
+- **A codec's `encode` receives the domain schema's *input* type**
+  (unbranded), because encoding runs that schema in reverse first. Type encode
+  helpers against `z.input<…>`, as `formatTarget` does.
+- **Decode failures inside a codec:** `ctx.addIssue({ message })`, then
+  `return z.NEVER`. The same `ctx` as in `superRefine`.
+- **`superRefine` keeps an object an object**, so it can sit in a
+  `discriminatedUnion` (`ResourceTarget`). `extend` first, add rules after.
+- **`z.toJsonSchema` shows the wire form** (draft-07): what `tools/list`
+  sends. Codecs show the side a caller types, and `meta` / `describe` carry
+  through `optional()`. `refine`, `superRefine` and `overwrite` are invisible in
+  it, so their rules need a description.
+- **An array's `max` is checked before its items**, so an oversized list costs
+  nothing.
 - **Row objects from `node:sqlite` have a null prototype**; `z.object`
   accepts them and strips unknown columns, so `SELECT *` is safe.
 

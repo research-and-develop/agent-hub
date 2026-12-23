@@ -2,8 +2,9 @@
  * Dependency discipline. Every agent must be able to run the hub on Windows
  * with nothing but Node installed, so:
  *
- * - runtime dependencies are an explicit allowlist (adding one is a design
- *   decision, made here, in review);
+ * - there are no runtime dependencies: schemas are src/core/z, the MCP
+ *   protocol is src/mcp/protocol. The list below is the allowlist (adding one
+ *   is a design decision, made here, in review);
  * - no RUNTIME package (anything bundled into dist/) may run an install
  *   script — install scripts are how native modules arrive, and native
  *   modules are what break on Windows;
@@ -16,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ROOT } from './sourceFiles';
 
-const RUNTIME_DEPENDENCIES = ['@modelcontextprotocol/sdk', 'zod'];
+const RUNTIME_DEPENDENCIES: string[] = [];
 const DEV_INSTALL_SCRIPT_ALLOWLIST: Record<string, string> = {
   esbuild: 'postinstall only verifies its platform binary; build-time only, never in dist/',
   fsevents: 'macOS-only optional dependency of the vitest watcher; never installed on Windows',

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { z } from 'zod';
+import type { z } from '../z';
 
 import { HubError } from '../errors';
 import { AgentKind, AgentName, TaskSummary, targetKey, type ClaimTarget, type EpochMs, type ProjectId, type SessionId } from '../schemas';

@@ -1,7 +1,7 @@
 /** A read-only snapshot of the hub — backs `hub status` and the `hub_status` tool. */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { z } from 'zod';
+import { z } from './z';
 
 import { decodeRow } from './db/rows';
 import { schemaVersion } from './db/migrate';

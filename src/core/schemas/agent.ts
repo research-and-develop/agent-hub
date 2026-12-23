@@ -1,5 +1,5 @@
 /** Who is talking: agent names, harness kinds, delivery capabilities. */
-import { z } from 'zod';
+import { z } from '../z';
 
 import { oneLine } from './text';
 
@@ -81,8 +81,9 @@ export type Pid = z.output<typeof Pid>;
  * `local` (this checkout, not committed), `project` (committed with the repo)
  * or `user` (every project of this OS user).
  */
-export const InstallScope = z.enum(['local', 'project', 'user'], {
-  error: 'must be "user" (all your projects, the default), "local" (this checkout) or "project" (committed)',
-});
+export const InstallScope = z.enum(
+  ['local', 'project', 'user'],
+  'must be "user" (all your projects, the default), "local" (this checkout) or "project" (committed)',
+);
 export type InstallScope = z.output<typeof InstallScope>;
 export const DEFAULT_INSTALL_SCOPE: InstallScope = 'user';

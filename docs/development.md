@@ -57,9 +57,17 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
 - One file per tool in `src/mcp/tools/`, built with `defineTool`, listed in
   `tools/index.ts` (guard: `tools.test.ts`). The input schema is one of the
   operation inputs in `core/schemas/inputs.ts`.
-- Schemas are advertised with `io: "input"`, draft-07. Guidance goes in
-  `.meta({ description, examples })`: it is what an agent reads. Every tool
-  input must survive `z.toJSONSchema` (guard: `tools.test.ts`).
+- Schemas are advertised in their wire form as draft-07 JSON Schema
+  (`z.toJsonSchema`). Guidance goes in `.meta({ description })`: it is what an
+  agent reads.
+- `src/mcp/protocol/` is the server itself: JSON-RPC 2.0 over stdio, tools
+  only, protocol revisions up to 2025-11-25 (`messages.ts`). Revision
+  2026-07-28 dropped the `initialize` handshake; its clients probe with
+  `server/discover` and fall back when that is refused, so the hub refuses it.
+  Serving it natively means `server/discover`, and registering a session
+  without a handshake. After changing the protocol, test it with a client that
+  is not ours too: `claude mcp get agent-hub`, or the official SDK's client in
+  a scratch folder (never a dependency here).
 - Tool names are `hub_<name>`, defined once in `TOOL` (`src/core/toolNames.ts`).
   Any text an agent reads (results, errors, instructions, hook output) names a
   tool as `${TOOL.x}`, never bare. Guard: `tool-names.test.ts`.
@@ -97,11 +105,13 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
 
 ## Dependencies
 
-- Runtime deps are an explicit allowlist (`@modelcontextprotocol/sdk`,
-  `zod`), and no runtime package may have an install script. Guard:
-  `dependencies.test.ts`. No native modules: `node:sqlite`, plain `git`
-  subprocesses, WASM where a parser is needed.
-- npm only, never pnpm or yarn.
+- **No runtime dependencies.** zod and the MCP SDK were replaced on
+  2026-12-23 by `src/core/z` and `src/mcp/protocol`: the hub used a small part
+  of each, and the SDK alone brought in 90 packages, an HTTP stack among them.
+  Adding one is a design decision: it goes in the allowlist in
+  `dependencies.test.ts`, without an install script. No native modules:
+  `node:sqlite`, plain `git` subprocesses, WASM where a parser is needed.
+- npm only, never pnpm or yarn. `npm audit` should report nothing.
 
 ### `overrides.vite` and Smart App Control
 
@@ -112,8 +122,10 @@ under vitest): `ERR_DLOPEN_FAILED: An Application Control policy has blocked
 this file`, and vitest fails at startup with a misleading "npm optional
 dependencies bug" message. The block follows the file hash, not its path.
 
-`vite` is pinned to the version finance runs (8.1.3 → rolldown 1.1.x), which
-loads. Before bumping it, check that the new binding loads:
+`vite` is pinned to 8.1.7 (rolldown 1.1.8), which loads and has the fix for
+vite's remote code execution advisory (GHSA-p4f5-76q4-ffq7, below 8.1.7). To
+bump it, install the new `@rolldown/binding-win32-x64-msvc` in a scratch folder
+first and check there that it loads:
 
 ```sh
 node -e "require('@rolldown/binding-win32-x64-msvc')"

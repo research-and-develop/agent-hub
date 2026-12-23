@@ -4,7 +4,7 @@
  * `code` is a stable machine-readable string (agents and adapters branch on
  * it); `message` is the human/agent-readable explanation and must stand on its
  * own, because an MCP client usually shows nothing else. `details` carries
- * structured context (zod issues, the conflicting claim, …).
+ * structured context (schema issues, the conflicting claim, …).
  *
  * Anything that is NOT a HubError reaching a boundary is a bug, and the
  * boundary reports it as `INTERNAL` without echoing its raw text.
