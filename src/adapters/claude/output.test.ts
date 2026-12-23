@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { AgentName } from '../../core/schemas';
-import { SUBJECT_MAX, addContext, blockStop, cleanUntrusted, denyTool, framedSubject } from './output';
+import { SUBJECT_MAX, cleanUntrusted, framedSubject } from '../shared/framing';
+import { addContext, blockStop, denyTool } from './output';
 
 describe('hook output builders', () => {
   it('match the Claude Code hook contract', () => {

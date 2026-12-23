@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isHubError } from '../../core/errors';
 import { makeInstall } from '../commands/install';
-import { claudeVersionOf } from './doorbellGate';
+import { versionInOutput as claudeVersionOf } from '../../adapters/shared/version';
 import { LOCAL, NODE, PROJECT, USER, fakeDeps, hookCount, inRepo, install, mcp, outsideRepo, run, uninstall } from './installKit';
 
 async function expectHubError(p: Promise<unknown>, code: string, text?: string) {

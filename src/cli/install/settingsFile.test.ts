@@ -5,7 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isHubError } from '../../core/errors';
-import { cmdLine, findOnPath } from './claudeCli';
+import { findOnPath } from '../../adapters/shared/findOnPath';
+import { cmdLine } from './claudeCli';
 import { nodeSettingsFs as fs } from './settingsFile';
 
 let dir = '';

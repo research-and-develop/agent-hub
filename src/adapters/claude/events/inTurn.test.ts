@@ -10,7 +10,8 @@ import { HarnessVersion, Pid, ReadMessagesInput, RegisterInput, SendMessageInput
 import { sharedHub } from '../../../core/testContext';
 import { ClaudePayload } from '../payloads';
 import type { ClaudeHookCall } from './index';
-import { commitDigest, inTurn, planDigest } from './inTurn';
+import { commitDigest, planDigest } from '../../shared/digest';
+import { inTurn } from './inTurn';
 
 let hub = sharedHub();
 const dead = new Set<number>();

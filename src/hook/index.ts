@@ -10,7 +10,7 @@
  */
 import { createLogger } from '../core/log';
 import { Pid } from '../core/schemas';
-import { createHookContext } from './context';
+import { createHookContext } from '../adapters/shared/hookContext';
 import { heldStderr, processHookIo, writeWake } from './io';
 import { runHook } from './run';
 

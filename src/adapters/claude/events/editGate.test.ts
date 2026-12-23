@@ -14,7 +14,8 @@ import { projectFromDirs } from '../../../core/project';
 import { BranchName, ClaimInput, HarnessVersion, Pid, RegisterInput, ReleaseInput } from '../../../core/schemas';
 import { fakeGit, sharedHub } from '../../../core/testContext';
 import { ClaudePayload } from '../payloads';
-import { editGate, GATE_TEXT_MAX } from './editGate';
+import { GATE_TEXT_MAX } from '../../shared/gate';
+import { editGate } from './editGate';
 import type { ClaudeHookCall } from './index';
 
 const base = mkdtempSync(path.join(os.tmpdir(), 'agent-hub-gate-'));

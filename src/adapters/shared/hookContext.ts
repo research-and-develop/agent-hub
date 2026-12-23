@@ -6,14 +6,14 @@
  * walk can't read (GIT_DIR set, a bare repo) means no worktree and no
  * project, never a spawned `git`.
  */
-import { createHubContext, type HubContext } from '../core/context';
-import type { DbOpener } from '../core/db/open';
-import { openForHook } from '../core/db/open';
-import { HubError } from '../core/errors';
-import type { GitPort } from '../core/git';
-import { walkGitDirs, type GitDirFinder } from '../core/gitDirs';
-import type { Logger } from '../core/log';
-import type { AbsolutePath, EpochMs } from '../core/schemas';
+import { createHubContext, type HubContext } from '../../core/context';
+import type { DbOpener } from '../../core/db/open';
+import { openForHook } from '../../core/db/open';
+import { HubError } from '../../core/errors';
+import type { GitPort } from '../../core/git';
+import { walkGitDirs, type GitDirFinder } from '../../core/gitDirs';
+import type { Logger } from '../../core/log';
+import type { AbsolutePath, EpochMs } from '../../core/schemas';
 
 /** Hooks never ask git anything: staleness-by-git is for the inbox, not a hook. */
 export const NO_GIT: GitPort = { context: () => null, commitsTouchingSince: () => null };

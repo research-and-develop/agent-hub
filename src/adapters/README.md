@@ -18,10 +18,17 @@ One directory per agent harness (`claude/`, `codex/`, `opencode/`, `gemini/`,
    hooks also run for sessions outside a repo (`ctx.project()` is null there).
    Only the edit gate needs a repo.
 
+`shared/` holds what every harness's hooks need and imports core only, never a
+harness's directory: framing of untrusted text (`framing.ts`), the digest, hold
+and edit-gate decisions with their wording (`digest.ts`, `hold.ts`, `gate.ts`),
+the orientation text (`orient.ts`), the hook's hub context (`hookContext.ts`),
+versions and levels (`version.ts`) and finding a CLI (`findOnPath.ts`). Each takes
+a context and ids, never a payload.
+
 `claude/` is the first adapter; how it works is in
 [`docs/claude-code-adapter.md`](../../docs/claude-code-adapter.md). Its files:
 its pid rule (`harnessPid.ts`), capability table (`capabilities.ts`), payload
-schemas (`payloads.ts`), output builders and framing (`output.ts`), the settings
+schemas (`payloads.ts`), output builders (`output.ts`), the settings
 and allow-rule edits `hub install` makes (`install.ts`, `permissions.ts`), and the
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and

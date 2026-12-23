@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import { HarnessVersion, Pid } from '../../core/schemas';
 import { claudeHarnessPid } from './harnessPid';
-import { claudeCapability, parseVersion } from './capabilities';
+import { parseVersion } from '../shared/version';
+import { claudeCapability } from './capabilities';
 
 const CLAUDE = Pid.parse(100);
 const OTHER = Pid.parse(200);

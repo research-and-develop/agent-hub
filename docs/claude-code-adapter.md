@@ -286,11 +286,13 @@ harnesses and for use by hand. It never takes the slot.
 ## Where the code lives
 
 - `src/adapters/claude/`: `dispatch.ts` (payload, hub, session, then the
-  event), `payloads.ts`, `output.ts` (hook JSON, framing), `capabilities.ts`,
+  event), `payloads.ts`, `output.ts` (hook JSON), `capabilities.ts`,
   `harnessPid.ts`, `install.ts` and `permissions.ts` (the settings merge and the
   allow rule, pure), `mcpServer.ts`.
 - `src/adapters/claude/events/`: `sessionStart.ts`, `inTurn.ts`, `stop.ts`,
   `editGate.ts`, `doorbell.ts`.
+- `src/adapters/shared/`: the texts and decisions other harnesses use too
+  (framing, digest, hold, gate, orientation, versions, the hook's hub context).
 - Core: `project.ts`, `agents/defaultName.ts`, `agents/delivery.ts`, `agents/turn.ts`, `agents/waiter.ts`,
   `messages/cursors.ts`, `messages/wake.ts`, `messages/doorbellWake.ts`,
   `claims/gate.ts`, `claims/editPath.ts`, `db/poll.ts`.

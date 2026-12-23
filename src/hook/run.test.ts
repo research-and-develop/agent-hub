@@ -16,7 +16,7 @@ import { resolveHubLocation } from '../core/location';
 import { createLogger } from '../core/log';
 import { AbsolutePath, EpochMs, HarnessVersion, Pid, RegisterInput } from '../core/schemas';
 import { sharedHub } from '../core/testContext';
-import { createHookContext } from './context';
+import { createHookContext } from '../adapters/shared/hookContext';
 import type { HookIo } from './io';
 import { runHook, type RunHookOptions } from './run';
 

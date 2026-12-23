@@ -6,6 +6,7 @@
  *   cli       ← core, adapters. NOT mcp: dist/hub.js runs on every agent
  *               tool call (hooks), so the server must never be bundled into it.
  *   adapters  ← core only. Never the DB directly — via core.
+ *               adapters/shared imports no harness's adapter.
  *   hook      ← core, adapters. dist/hook.js runs on every agent tool
  *               call: no mcp, no cli.
  *
@@ -63,6 +64,14 @@ describe('the layering rule itself', () => {
     const v = violation(file, spec);
     if (problem === null) expect(v).toBeNull();
     else expect(v).toContain(problem);
+  });
+});
+
+describe('adapters/shared', () => {
+  const shared = path.join(SRC, 'adapters', 'shared') + path.sep;
+  it.each(listTsFiles(SRC).filter((f) => f.startsWith(shared)).map((f) => [rel(f), f]))('%s imports no harness adapter', (_rel, file) => {
+    const targets = valueImports(readCode(file)).filter((s) => s.startsWith('.')).map((s) => path.resolve(path.dirname(file), s));
+    expect(targets.filter((t) => layerOf(t) === 'adapters' && !t.startsWith(shared))).toEqual([]);
   });
 });
 

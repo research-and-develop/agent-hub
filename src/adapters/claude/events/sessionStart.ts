@@ -13,27 +13,15 @@
 import { defaultName, defaultNameStem } from '../../../core/agents/defaultName';
 import { looksLive } from '../../../core/agents/liveness';
 import { listLiveAgents } from '../../../core/agents/queries';
-import { activeClaims } from '../../../core/claims/queries';
 import { autoRegisterFromEnv, type HubContext } from '../../../core/context';
-import { plural } from '../../../core/format';
-import { rewindCursors, seqBefore } from '../../../core/messages/cursors';
-import { hookMessages } from '../../../core/messages/hookView';
 import { sameProject } from '../../../core/project';
-import { AgentName, MessageSeq, targetKey } from '../../../core/schemas';
+import { AgentName } from '../../../core/schemas';
 import { TOOL } from '../../../core/toolNames';
-import { addContext, cleanUntrusted, type HookOutput } from '../output';
+import { cleanUntrusted } from '../../shared/framing';
+import { LIST_MAX, SESSION_START_MAX, capped, listed, orientation } from '../../shared/orient';
+import { addContext, type HookOutput } from '../output';
 import type { SessionStartPayload } from '../payloads';
 import type { ClaudeHookCall } from './index';
-
-export const SESSION_START_MAX = 600;
-const LIST_MAX = 5;
-/** Sources after which the context no longer holds what hooks showed in-turn. */
-const CONTEXT_LOST = new Set(['clear', 'compact', 'resume']);
-
-const listed = (items: string[], none: string, max = LIST_MAX) =>
-  items.length === 0 ? none : max === 0 ? `${items.length}` : items.slice(0, max).join(', ') + (items.length > max ? ` +${items.length - max} more` : '');
-
-const capped = (text: string) => ([...text].length <= SESSION_START_MAX ? text : `${[...text].slice(0, SESSION_START_MAX - 1).join('')}…`);
 
 /** This project's live agents (as many as fit after `lead`), then a count of the rest. */
 function liveHere(ctx: HubContext, lead: string): string {
@@ -72,34 +60,6 @@ function registerNudge(call: ClaudeHookCall<SessionStartPayload>): string {
   return call.ctx ? liveHere(call.ctx, note) : note;
 }
 
-function reorient(ctx: HubContext, call: ClaudeHookCall<SessionStartPayload>): string {
-  const agent = call.session?.agent;
-  if (!agent) return '';
-  const db = ctx.db();
-  const claims = activeClaims(db, ctx.now(), agent.project)
-    .filter((c) => c.session_id === agent.session_id)
-    .map((c) => cleanUntrusted(targetKey(c.target_key), 50));
-  const unread = hookMessages(ctx, agent.session_id, MessageSeq.parse(0));
-  if (CONTEXT_LOST.has(call.payload.source ?? '') && unread[0]) {
-    // In-turn digests already shown are gone from the context: show them again.
-    try {
-      rewindCursors(db, agent.session_id, seqBefore(unread[0].seq), ['nudged_upto']);
-    } catch (e) {
-      ctx.log.debug('could not rewind nudged_upto; in-turn digests resume from the old cursor', { error: String(e) });
-    }
-  }
-  const waiting = unread.filter((m) => m.waitingOnYou).length;
-  const inbox =
-    unread.length === 0
-      ? 'Inbox: nothing unread.'
-      : `Inbox: ${plural(unread.length, 'unread message')}${waiting ? ` (${plural(waiting, 'question')} waiting on you)` : ''}; call ${TOOL.inbox}.`;
-  const holding = `holding ${listed(claims, 'no claims')}. ${inbox}`;
-  if (agent.name_auto) {
-    return `agent-hub: you are \`${agent.name}\`, a default name, ${holding} To rename yourself and say what you work on, call ${TOOL.register} with a name and a one-line task.`;
-  }
-  return `agent-hub: you are \`${agent.name}\` (task: "${cleanUntrusted(agent.task, 100)}"), ${holding}`;
-}
-
 /** One stale checkout migrating the shared file silences every other build's hooks: say so, not only in a log. */
 function schemaLine(schema: { found: number; known: number }): string {
   const fix =
@@ -111,6 +71,6 @@ function schemaLine(schema: { found: number; known: number }): string {
 
 export function sessionStart(call: ClaudeHookCall<SessionStartPayload>): HookOutput | null {
   if (call.noHub === 'schema' && call.schema) return addContext('SessionStart', capped(schemaLine(call.schema)));
-  const text = call.ctx && call.session ? reorient(call.ctx, call) : registerNudge(call);
+  const text = call.ctx && call.session ? orientation(call.ctx, call.session.agent, call.payload.source) : registerNudge(call);
   return text ? addContext('SessionStart', capped(text)) : null;
 }

@@ -12,7 +12,8 @@ import { sharedHub } from '../../../core/testContext';
 import { TOOL } from '../../../core/toolNames';
 import { SessionStartPayload } from '../payloads';
 import type { ClaudeHookCall } from './index';
-import { SESSION_START_MAX, sessionStart } from './sessionStart';
+import { SESSION_START_MAX } from '../../shared/orient';
+import { sessionStart } from './sessionStart';
 
 let hub = sharedHub();
 afterEach(() => {

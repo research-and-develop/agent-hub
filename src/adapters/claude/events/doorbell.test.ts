@@ -14,8 +14,10 @@ import { readMessages } from '../../../core/messages/read';
 import { sharedHub } from '../../../core/testContext';
 import { doorbellText } from './doorbell';
 import { doorbellKit } from './doorbellKit';
-import { inTurn, planDigest } from './inTurn';
-import { planHold, stop } from './stop';
+import { planDigest } from '../../shared/digest';
+import { planHold } from '../../shared/hold';
+import { inTurn } from './inTurn';
+import { stop } from './stop';
 
 let hub = sharedHub();
 afterEach(() => {
