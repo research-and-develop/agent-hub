@@ -3,7 +3,9 @@
  * doorbell per session. A doorbell is started by one turn's Stop and stays
  * **current** while no later turn has started (`turn_id` is NULL or its own
  * turn) and the turn-end hook didn't hold that very Stop (`stop_held_turn`,
- * unless the Stop was already a hook-driven continuation). Only a current
+ * unless the Stop was already a hook-driven continuation). One started with
+ * the session, before any turn (`promptId` null), stays current until the
+ * first turn shows up in either column. Only a current
  * doorbell may take the slot, so a late-starting outdated one can never
  * push out the current one.
  *
@@ -23,7 +25,8 @@ export const WAITER_REFRESH_MS = 30_000;
 
 /** The turn a doorbell belongs to: its Stop's id, and whether that Stop was a hook-driven continuation. */
 export interface WaiterTurn {
-  promptId: PromptId;
+  /** null: it started with the session, before its first turn. */
+  promptId: PromptId | null;
   stopHookActive: boolean;
 }
 
@@ -53,6 +56,7 @@ export function readWaiterRow(db: DatabaseSync, session: SessionId): WaiterRow |
 
 /** The currency rule on a row read (the same rule `takeWaiterSlot` applies in SQL). */
 export function isCurrent(row: Pick<WaiterRow, 'turn_id' | 'stop_held_turn'>, turn: WaiterTurn): boolean {
+  if (turn.promptId === null) return row.turn_id === null && row.stop_held_turn === null;
   const later = row.turn_id !== null && row.turn_id !== turn.promptId;
   const heldThisStop = row.stop_held_turn === turn.promptId && !turn.stopHookActive;
   return !later && !heldThisStop;
@@ -64,7 +68,7 @@ export function takeWaiterSlot(db: DatabaseSync, session: SessionId, me: Pid, tu
     .prepare(
       `UPDATE agents SET waiter_pid = :me, waiter_seen_at = :now
        WHERE session_id = :session AND (turn_id IS NULL OR turn_id = :turn)
-         AND NOT (stop_held_turn IS :turn AND :active = 0)`,
+         AND (stop_held_turn IS NULL OR :active = 1 OR (:turn IS NOT NULL AND stop_held_turn <> :turn))`,
     )
     .run({ session, me, now, turn: turn.promptId, active: turn.stopHookActive ? 1 : 0 }).changes;
   return Number(changed) === 1;

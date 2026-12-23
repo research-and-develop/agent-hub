@@ -54,7 +54,8 @@ export type ClaudePayload = z.output<typeof ClaudePayload>;
 
 /**
  * The `<event>` argument of `hook.js claude <event>` → the `hook_event_name` it must carry.
- * `doorbell` is the async Stop hook (H4b): a Stop payload, but its own handler, never `stop`.
+ * `doorbell` and `start-doorbell` are the async hooks (H4b): a Stop and a SessionStart payload, but
+ * their own handler, never `stop` or `session-start`.
  */
 export const CLAUDE_EVENTS = {
   'session-start': 'SessionStart',
@@ -63,6 +64,7 @@ export const CLAUDE_EVENTS = {
   'pre-tool-use': 'PreToolUse',
   stop: 'Stop',
   doorbell: 'Stop',
+  'start-doorbell': 'SessionStart',
 } as const satisfies Record<string, ClaudePayload['hook_event_name']>;
 export type ClaudeEvent = keyof typeof CLAUDE_EVENTS;
 

@@ -1,7 +1,7 @@
 ---
 type: reference
 title: Claude Code adapter
-updated: 2026-12-22
+updated: 2026-12-23
 scope: [adapters, claude-code, hooks, delivery, cli, install]
 related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub]
 ---
@@ -13,7 +13,8 @@ How a Claude Code session takes part in the hub beyond calling MCP tools.
 of hooks, for every project by default. The hooks run
 `dist/hook.js claude <event>` on Claude Code's events. They tell the agent its
 hub name, show it new messages while it works, hold its turn end once while
-a question waits on it, wake it when it is idle, and deny edits to files that
+a question waits on it, wake it when it is idle (for a question, or for the
+answer to one it asked), and deny edits to files that
 another live agent has claimed. Why the hub has delivery levels at all is in
 [design.md](design.md#delivery-levels). The build history and the evidence for
 each measured fact are in the
@@ -43,7 +44,8 @@ The hooks it adds, one group each:
 | `PreToolUse` | `pre-tool-use` | `Edit\|Write\|MultiEdit\|NotebookEdit` | 10 s | edit gate |
 | `PostToolUse` | `post-tool-use` | `*` | 10 s | in-turn digest |
 | `Stop` | `stop` | | 10 s | turn-end hold |
-| `Stop` | `doorbell` | | 3600 s, `async`, `asyncRewake` | idle wake |
+| `Stop` | `doorbell` | | 24 h, `async`, `asyncRewake` | idle wake |
+| `SessionStart` | `start-doorbell` | | 24 h, `async`, `asyncRewake` | idle wake before the first turn |
 
 - **Exec form.** Each entry is `{type: "command", command: <abs node.exe>, args: [<abs dist/hook.js>, "claude", <event>]}`.
   `node.exe` is the real executable (`process.execPath` at install), not a
@@ -61,8 +63,8 @@ The hooks it adds, one group each:
 - **The doorbell is added only on Claude Code 2.1.353 or later.** Install reads
   `claude --version` (a dry run reads it too). If the version is older or can't
   be read, the doorbell is left out and install prints why. An older Claude Code
-  might run the hook synchronously, and then every turn end would block for up
-  to an hour. `--no-doorbell` leaves it out without a note.
+  might run the hook synchronously, and then every session start and turn end
+  would block until its time limit. `--no-doorbell` leaves it out without a note.
 - **Order of steps:** parse every settings file involved (any it can't edit
   safely is refused, and nothing changes); print the plan (`--dry-run` stops
   here); `claude mcp remove`, then `claude mcp add`; write the hooks and the
@@ -149,7 +151,8 @@ Claude Code session that has described its task but whose hooks never ran
   arrived since the last digest are added as `additionalContext`, once. Each
   line shows the message's kind, its sender and its subject (framed as
   untrusted data), plus a label if it went stale. The digest points the agent
-  to `hub_inbox` and `hub_reply`. When nothing is new, the hook does one cursor read and one
+  to `hub_inbox` and `hub_reply`. Messages that `hub_inbox` listed count as shown
+  too, so they neither come again nor wake the agent. When nothing is new, the hook does one cursor read and one
   query and writes nothing. When something is new, a guarded advance of
   `nudged_upto` decides which of any racing hook processes shows it. These
   hooks also record the current turn: `turn_id` ← the payload's `prompt_id`.
@@ -174,21 +177,26 @@ Claude Code session that has described its task but whose hooks never ran
 
 ### The doorbell
 
-Claude Code starts the doorbell at every turn end and runs it in the
-background. When it exits 2, Claude Code starts a new turn whose prompt
+Claude Code starts a doorbell when a session starts and at every turn end, and
+runs it in the background. When it exits 2, Claude Code starts a new turn whose prompt
 carries the hook's stderr (verified 2026-12-21 on 2.1.353). An async hook
 doesn't hold the turn end. That is why this design replaced the rejected
 "Stop hook that blocks while it waits" ([design.md](design.md#delivery-levels)).
 
-1. **Gates.** It exits 0 at once for a subagent, with no hub or session, with
-   no `prompt_id`, or when the session's capability is below `idle-wake`.
-   Then it waits 1.5 s, so the turn's other hooks can settle.
+1. **Gates.** It exits 0 at once for a subagent, with no hub, after a
+   compaction, when a Stop has no session or no `prompt_id`, or when the
+   session's capability is below `idle-wake`. The one started with the session
+   can run before the MCP server is up, so it waits up to 2 minutes for the
+   session to join. Then it waits 1.5 s, so the turn's other hooks can settle.
 2. **Current or not.** A doorbell belongs to one turn's Stop. It stays
    *current* while `turn_id` is NULL or still its own `prompt_id`, and while
    H3 didn't hold that same Stop. When H3 held a Stop that was itself a
    hook-driven continuation (`stop_hook_active`), the doorbell still counts as
    current. `prompt_id` is shared by every hook of one turn and is new on
    every turn (observed on 2.1.352 and 2.1.353; not documented by Claude Code).
+   The one started with the session is current until its first turn shows up
+   (`turn_id` or `stop_held_turn` set). After a `/clear` in a session that has
+   had turns it leaves at once: the last Stop's doorbell still waits.
 3. **One slot per session** (`waiter_pid`, `waiter_seen_at`). Only a current
    doorbell can take the slot, so the newest current one wins. A replaced or
    outdated doorbell notices within about 1 s and exits 0 silently. The slot
@@ -196,19 +204,20 @@ doesn't hold the turn end. That is why this design replaced the rejected
    at `idle-wake`.
 4. **Waiting.** It polls `PRAGMA data_version` about once a second; only
    another connection's commit changes it. On each change it looks for
-   questions past both cursors (`nudged_upto`, `stop_held_upto`) that still
-   wait on the agent. Those cursors mean the agent was never shown them in a
-   turn and H3 never held for them. Wake limits apply: questions only, each
-   claimed once, and at most 6 wakes per sender per hour.
+   questions that still wait on the agent, and answers to questions it asked,
+   past both cursors (`nudged_upto`, `stop_held_upto`). Those cursors mean the
+   agent was never shown them in a turn and H3 never held for them. Wake
+   limits apply: never a plain notice, each message claimed once, and at most
+   6 wakes per sender per hour.
 5. **Claim.** It plans without a lock. Then one IMMEDIATE transaction checks
-   that the slot is still its own and current, claims the questions
+   that the slot is still its own and current, claims the messages
    (`notified_at`), advances `stop_held_upto` (so H3 won't hold for them too),
    and leaves the slot. Then it exits 2 with a short text: who asked, that
    this is the hub's doorbell (not the user, not an error), the agent's name,
-   and "answer with `hub_reply`". The text makes sense after `/clear`. The
-   questions themselves reach the new turn through H2's digest.
-6. **Leaving.** It leaves the slot and exits 0: after 3540 s (60 s inside
-   Claude Code's timeout), when the Claude Code process is gone, or when it is
+   and what to do: "answer with `hub_reply`", or read the answer. The text makes sense after `/clear`. The
+   messages themselves reach the new turn through H2's digest.
+6. **Leaving.** It leaves the slot and exits 0: a minute before
+   Claude Code's timeout, when the Claude Code process is gone, or when it is
    no longer current. A sweep (laptop sleep) doesn't end it; it waits,
    claiming nothing, until the heartbeat revives the row. After an MCP server
    restart it moves to the session's new row. An error is logged and retried
@@ -255,11 +264,18 @@ harnesses and for use by hand. It never takes the slot.
   `hub install claude`; it adds hooks a newer version brings, such as the
   doorbell. Restart running Claude Code sessions, so their MCP servers run the
   new build too.
-- **The doorbell lasts about 59 minutes** after the agent goes idle.
-  `timeout: 3600` held in testing (a hook that slept 3000 s still woke the
-  session, 2.1.353, 2026-12-21), and `timeout: 30` killed the hook at 30 s.
-  An agent idle longer drops to `turn-end`: its questions wait for its next
-  turn.
+- **The doorbell lasts about 24 hours** after the agent goes idle. Claude Code
+  enforces `timeout` on these hooks (`timeout: 30` killed one at 30 s) and
+  documents no maximum. With the 24 h timeout set, a hook that waited 62 minutes
+  still woke its session (2026-12-23); a full day is untested. An agent idle
+  longer drops to `turn-end`: its messages wait for its next turn. Each idle
+  session keeps one waiting `node` process.
+- **An interrupted turn leaves the session unwakeable** until its next turn
+  ends: Claude Code doesn't run Stop after an interrupt, and the turn retired
+  the doorbell before it. Its messages show in its next turn.
+- **SessionStart's doorbell was tested on 2.1.355 to 2.1.357** (2026-12-23): it
+  doesn't delay the first prompt, and its exit 2 starts a turn in a session
+  that had none. Install adds it from 2.1.353 on, like the Stop one.
 - **`/clear` keeps the doorbell running.** The cleared conversation has a new
   `session_id` but the same Claude Code process, and a doorbell from before
   the clear can still wake it. `/compact` keeps `session_id` and doesn't fire

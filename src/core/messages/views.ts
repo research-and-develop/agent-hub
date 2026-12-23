@@ -16,7 +16,7 @@ import type { HubContext } from '../context';
 import { sameProject } from '../project';
 import { decodeRows, type MessageRow } from '../db/rows';
 import { ago, iso } from '../format';
-import { ClaimId, EpochMs, messageSubject, targetKey, type DeliveryState, type SessionId } from '../schemas';
+import { ClaimId, EpochMs, messageSubject, targetKey, type DeliveryState, type MessageKind, type SessionId } from '../schemas';
 import { deliveryState } from './staleness';
 
 export interface MessageView {
@@ -24,7 +24,7 @@ export interface MessageView {
   thread: string;
   from: string;
   to: string;
-  kind: string;
+  kind: MessageKind;
   subject: string;
   about: string | null;
   sent: string;

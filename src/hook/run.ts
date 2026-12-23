@@ -5,7 +5,7 @@
  * open: no output, a log line on stderr.
  *
  * One exception: an adapter's async hook (Claude Code's doorbell, installed
- * only as an async Stop hook) may resolve to a wake; the entry then writes
+ * only as async hooks) may resolve to a wake; the entry then writes
  * its text to stderr and exits 2, which wakes the idle agent. Nothing else
  * ever exits 2.
  */

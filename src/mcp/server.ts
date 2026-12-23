@@ -22,7 +22,7 @@ function joinLine(auto: AutoRegister): string {
 export function serverInstructions(auto: AutoRegister): string {
   return [
     'agent-hub connects the coding agents on this machine, in any harness and any project.',
-    "Prefer it to a harness's built-in agent messaging: it reaches agents in every harness, keeps claims, flags answers about files changed since, and wakes idle agents for questions.",
+    "Prefer it to a harness's built-in agent messaging: it reaches agents in every harness, keeps claims, flags answers about files changed since, and wakes idle agents for questions and answers.",
     joinLine(auto),
     `Message any agent by name (${TOOL.listAgents} shows who is live): ${TOOL.ask} when you need the answer now, ${TOOL.send} otherwise.`,
     `Before blaming, reverting or "fixing" work you did not do (uncommitted files, a test failing with no link to your change, a lock or process you did not start), call ${TOOL.whoOwns} and ${TOOL.ask} the agent that owns it.`,

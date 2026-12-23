@@ -3,17 +3,18 @@
  * wakes for, and the claim that makes the wake its own.
  *
  * Plan first, unlocked (an idle doorbell checks on every hub commit, so it
- * must not take the write lock to find nothing): questions past BOTH
+ * must not take the write lock to find nothing): messages past BOTH
  * delivery cursors (never shown in-turn, never held at a turn end) that may
- * wake (`pendingWakes`) and are still waiting on the agent by the hooks'
- * rule (`hookMessages`: sender live, claim not released, unexpired).
+ * wake (`pendingWakes`: questions, and answers to the agent's own). A
+ * question must also still wait on the agent by the hooks' rule
+ * (`hookMessages`: sender live, claim not released, unexpired).
  *
  * Commit in one IMMEDIATE transaction that re-validates everything the plan
  * read: the slot is still this doorbell's, it is still current, the session
- * isn't ended, and each planned question still may wake past the cursors as
+ * isn't ended, and each planned message still may wake past the cursors as
  * they are NOW (a digest or a hold since the plan drops it). Then mark
- * `notified_at` (exactly once per question, shared with `hub wait`),
- * advance `stop_held_upto` to the last claimed question (so a turn-end hold
+ * `notified_at` (exactly once per message, shared with `hub wait`),
+ * advance `stop_held_upto` to the last claimed message (so a turn-end hold
  * racing this claim doesn't hold the same questions again) and leave the
  * slot. Cursors for the in-turn
  * digest are NOT advanced: a wake lost after its claim still reaches the
@@ -30,17 +31,18 @@ import { markWakes, pendingWakes } from './wake';
 
 export interface DoorbellPlan {
   rows: SeqMessageRow[];
-  /** The same questions as the hooks show them (sender names), for the wake text. */
+  /** The same messages as the hooks show them (sender names), for the wake text. */
   messages: HookMessage[];
 }
 
 const afterOf = (row: Pick<WaiterRow, 'nudged_upto' | 'stop_held_upto'>): MessageSeq =>
   MessageSeq.parse(Math.max(row.nudged_upto, row.stop_held_upto));
 
-/** The questions this doorbell would wake for now, from a row it just read; null when none. Reads only. */
+/** The messages this doorbell would wake for now, from a row it just read; null when none. Reads only. */
 export function planDoorbellWake(ctx: HubContext, row: WaiterRow): DoorbellPlan | null {
   const after = afterOf(row);
-  const waiting = hookMessages(ctx, row.session_id, after).filter((m) => m.waitingOnYou);
+  // A notice stays a candidate here: only `pendingWakes` knows whether it answers a question of this agent.
+  const waiting = hookMessages(ctx, row.session_id, after).filter((m) => m.waitingOnYou || m.kind !== 'question');
   if (waiting.length === 0) return null;
   const ids = new Set(waiting.map((m) => m.id));
   const rows = pendingWakes(ctx.db(), row.session_id, ctx.now(), after).filter((r) => ids.has(r.id));

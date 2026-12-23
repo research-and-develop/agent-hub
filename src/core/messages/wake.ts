@@ -1,14 +1,19 @@
 /**
  * Waking an idle agent. Two waiters use this: `hub wait [--agent <name>]`
- * (blocks until a question that deserves to WAKE that agent arrives, prints
+ * (blocks until a message that deserves to WAKE that agent arrives, prints
  * it, and exits; the agent harness turns the exit into a new turn) and the
  * Claude Code doorbell (`src/adapters/claude/events/doorbell.ts`, an async
- * Stop hook whose exit 2 wakes the session).
+ * hook whose exit 2 wakes the session).
  *
  * What wakes (everything else waits for the agent's next turn):
- *   - questions only (a notice is an FYI, not worth a whole turn)
- *   - open, unread, not expired, never woken for before
- *   - from a sender that is still live (nobody waits on a gone sender)
+ *   - a question: unexpired, from a sender that is still live (nobody waits
+ *     on a gone sender)
+ *   - an answer: any reply to a question this agent asked and didn't take
+ *     back, even a late one or one whose sender has left since. The agent
+ *     asked for it, and an idle agent has no other way to learn it came
+ *   - never a plain notice: an FYI isn't worth a whole turn. So a "thanks"
+ *     to an answer wakes nobody, and an exchange ends by itself
+ *   - open, unread, never woken for before
  *   - under the per-sender hourly budget, so two agents can't keep waking
  *     each other in a loop
  */
@@ -21,14 +26,15 @@ import { pollUntil } from '../db/poll';
 import { SeqMessageRow, decodeRows, type AgentRow, type MessageRow } from '../db/rows';
 import { withImmediateTx } from '../db/tx';
 import { HubError } from '../errors';
-import type { AgentName, EpochMs, MessageSeq, SessionId } from '../schemas';
+import { plural } from '../format';
+import type { AgentName, EpochMs, MessageKind, MessageSeq, SessionId } from '../schemas';
 import { buildViews, type MessageView } from './views';
 
 export const WAKES_PER_SENDER_PER_HOUR = 6;
 const HOUR_MS = 3_600_000;
 
 /**
- * The questions that may wake `me` now, oldest first. `after` (a message
+ * The questions and answers that may wake `me` now, oldest first. `after` (a message
  * position) skips what the agent was already shown: the doorbell passes its
  * delivery cursors; `hub wait` passes nothing (0).
  */
@@ -36,8 +42,11 @@ export function pendingWakes(db: DatabaseSync, me: SessionId, now: EpochMs, afte
   const rows = db
     .prepare(
       `SELECT m.rowid AS seq, m.* FROM messages m JOIN agents s ON s.session_id = m.from_session
-       WHERE m.to_session = :me AND m.rowid > :after AND m.kind = 'question' AND m.closed_at IS NULL AND m.read_at IS NULL
-         AND m.notified_at IS NULL AND (m.wait_until IS NULL OR m.wait_until > :now) AND s.ended_at IS NULL
+       WHERE m.to_session = :me AND m.rowid > :after AND m.closed_at IS NULL AND m.read_at IS NULL AND m.notified_at IS NULL
+         AND ((m.kind = 'question' AND (m.wait_until IS NULL OR m.wait_until > :now) AND s.ended_at IS NULL)
+           OR (m.kind <> 'question' AND EXISTS (
+                SELECT 1 FROM messages q
+                WHERE q.id = m.reply_to AND q.from_session = :me AND q.kind = 'question' AND q.closed_reason = 'answered')))
          AND (SELECT count(*) FROM messages n
               WHERE n.from_session = m.from_session AND n.to_session = :me AND n.notified_at > :since) < :limit
        ORDER BY m.created_at`,
@@ -46,10 +55,17 @@ export function pendingWakes(db: DatabaseSync, me: SessionId, now: EpochMs, afte
   return decodeRows(SeqMessageRow, rows, 'messages');
 }
 
+/** "1 question and 2 answers", for a wake's text. What wakes is a question or an answer, never another notice. */
+export function wakeCount(kinds: readonly MessageKind[]): string {
+  const questions = kinds.filter((k) => k === 'question').length;
+  const answers = kinds.length - questions;
+  return [questions && plural(questions, 'question'), answers && plural(answers, 'answer')].filter(Boolean).join(' and ');
+}
+
 /**
  * Mark `rows` as woken for, in one transaction, and return only the rows
  * whose mark this call made. Two waiters that both read the same pending
- * question race here; exactly one gets it back, the other keeps waiting.
+ * message race here; exactly one gets it back, the other keeps waiting.
  */
 export function claimWakes<R extends MessageRow>(db: DatabaseSync, rows: R[], now: EpochMs): R[] {
   if (rows.length === 0) return [];
@@ -74,7 +90,7 @@ export interface WaitOptions {
 }
 
 /**
- * The waiter loop for one session: returns when a question that may wake it
+ * The waiter loop for one session: returns when a message that may wake it
  * is claimed by THIS waiter, when the session ends, or at the timeout.
  * `sweep` runs the dead-session sweep once before waiting (a CLI waiter may;
  * a hook-run waiter must not). `view` renders the claimed rows.

@@ -9,8 +9,10 @@ import { heartbeat } from '../../../core/agents/heartbeat';
 import { endSession } from '../../../core/agents/liveness';
 import { openHubDb } from '../../../core/db/open';
 import type { HookMessage } from '../../../core/messages/hookView';
-import { AgentName, EpochMs, MessageSeq, ReadMessagesInput, newMessageId } from '../../../core/schemas';
+import { AgentName, EpochMs, MessageSeq, ReadMessagesInput, ReplyInput, SendMessageInput, newMessageId } from '../../../core/schemas';
+import { readInbox } from '../../../core/messages/inbox';
 import { readMessages } from '../../../core/messages/read';
+import { replyToMessage, sendMessage } from '../../../core/messages/send';
 import { sharedHub } from '../../../core/testContext';
 import { doorbellText } from './doorbell';
 import { doorbellKit } from './doorbellKit';
@@ -38,11 +40,31 @@ describe('the doorbell wakes an idle agent', () => {
       wake: [
         'agent-hub: you were woken because 1 question from other agents arrived while you were idle (from `asker`).',
         'This is the agent-hub doorbell: not the user, and not an error. You are registered as `worker`.',
-        "Answer each with hub_reply (to: its id; hub_inbox lists them), or reply that you can't.",
+        "Answer each question with hub_reply (to: its id; hub_inbox lists them), or reply that you can't.",
       ].join('\n'),
     });
     expect(k.notified(id)).toEqual({ notified_at: hub.clock.t });
     expect(k.row()).toMatchObject({ waiter_pid: null });
+  });
+
+  it('for the answer to a question it asked, and says it needs no reply', async () => {
+    const k = doorbellKit(hub);
+    const q = sendMessage(k.mcp, SendMessageInput.parse({ to: 'asker', kind: 'question', body: 'Which port?' }));
+    const d = k.start();
+    await d.step();
+    sendMessage(k.asker, SendMessageInput.parse({ to: 'worker', kind: 'notice', body: 'fyi' }));
+    await d.step();
+    expect(d.done).toBe(false);
+    const answer = replyToMessage(k.asker, ReplyInput.parse({ to: q.messageId, body: '5173' }));
+    await d.step();
+    expect(d.result).toEqual({
+      wake: [
+        'agent-hub: you were woken because 1 answer from other agents arrived while you were idle (from `asker`).',
+        'This is the agent-hub doorbell: not the user, and not an error. You are registered as `worker`.',
+        'An answer is to a question you asked: read it with hub_read_messages and carry on with what you needed it for. It needs no reply.',
+      ].join('\n'),
+    });
+    expect(k.notified(answer.messageId)).toEqual({ notified_at: hub.clock.t });
   });
 
   it('names every sender once, and a sender whose row is gone', () => {
@@ -172,6 +194,22 @@ describe('requirements', () => {
     k.ask('new?');
     await d.step();
     expect(d.result?.wake).toMatch(/1 question/);
+  });
+
+  it('5: an answer listed in hub_inbox never wakes; a question listed there still holds the turn end once', async () => {
+    const k = doorbellKit(hub);
+    const q = sendMessage(k.mcp, SendMessageInput.parse({ to: 'asker', kind: 'question', body: 'Which port?' }));
+    replyToMessage(k.asker, ReplyInput.parse({ to: q.messageId, body: '5173' }));
+    k.ask('and yours?');
+    expect(readInbox(k.mcp).messages.map((m) => m.subject)).toEqual(['and yours?', '5173']);
+    const d = k.start();
+    await d.step(6);
+    expect(d.done).toBe(false);
+    expect(planDigest(hub.agent(), k.me)).toBeNull();
+    expect(planHold(hub.agent(), k.me)?.questions.map((m) => m.subject)).toEqual(['and yours?']);
+    replyToMessage(k.asker, ReplyInput.parse({ to: q.messageId, body: 'no, 5174' }));
+    await d.step();
+    expect(d.result?.wake).toMatch(/1 answer/);
   });
 
   it('8: a busy DB at claim time costs a check, not the wake; exit 2 only after a committed claim', async () => {

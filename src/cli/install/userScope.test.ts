@@ -39,7 +39,7 @@ describe('the allow rule', () => {
     const r = await install(f, '--no-allow');
     expect(r.out).toContain('allow: no rule (--no-allow); the earlier one is removed');
     expect(f.json(USER).permissions).toBeUndefined();
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
   });
 
   it('a scope move takes it out of the old scope', async () => {
@@ -93,7 +93,7 @@ describe('uninstall', () => {
     const r = await uninstall(f, '--scope', 'local');
     expect(r.code).toBe(0);
     expect(f.files.has(LOCAL)).toBe(false);
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
     expect(f.calls).toEqual([mcp('remove', 'local')]);
   });
 

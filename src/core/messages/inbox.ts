@@ -6,6 +6,10 @@
  * Closed messages nobody has seen yet (withdrawn, superseded) are counted,
  * then marked read: they are delivered as "N closed while you were away"
  * and never shown again.
+ *
+ * What it lists counts as shown in this turn (`markShown`): often the subject
+ * line is the whole answer, and waking the agent for it later would cost a
+ * turn for nothing. A question still holds the turn end once.
  */
 import { sweepDeadSessions } from '../agents/liveness';
 import type { HubContext } from '../context';
@@ -13,6 +17,7 @@ import { ago, plural } from '../format';
 import type { SessionId } from '../schemas';
 import { requireSession } from '../session';
 import { inboxRows, markRead, openQuestionsFrom } from './queries';
+import { markShown } from './cursors';
 import { buildViews, type MessageView } from './views';
 import { TOOL } from '../toolNames';
 
@@ -52,6 +57,7 @@ export function readInbox(ctx: HubContext): InboxDigest {
   markRead(db, me.session_id, closedUnread, now);
 
   const messages = views.filter(showable).sort((a, b) => Number(b.waitingOnYou) - Number(a.waitingOnYou));
+  markShown(db, me.session_id, rows.map((r) => r.id));
   const mine = openQuestionsFrom(db, me.session_id);
   const mineViews = buildViews(ctx, mine, me.session_id);
   return {

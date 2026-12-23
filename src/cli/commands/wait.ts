@@ -1,7 +1,7 @@
 /**
  * `hub wait [--agent <name>]` — the doorbell. Started in the background by an
- * agent just before it goes idle; blocks until a question that should wake
- * that agent arrives, prints it, and exits. The agent harness turns the exit
+ * agent just before it goes idle; blocks until a message that should wake
+ * that agent (a question, or an answer to one it asked) arrives, prints it, and exits. The agent harness turns the exit
  * into a new turn, so the agent answers and starts the waiter again.
  *
  * Without --agent it waits for the session of the Claude Code process it runs
@@ -17,7 +17,7 @@ import type { HubContext } from '../../core/context';
 import type { AgentRow } from '../../core/db/rows';
 import { HubError } from '../../core/errors';
 import { buildViews } from '../../core/messages/views';
-import { waitForSessionWake, waitForWake, type WaitOptions, type WaitOutcome } from '../../core/messages/wake';
+import { waitForSessionWake, waitForWake, wakeCount, type WaitOptions, type WaitOutcome } from '../../core/messages/wake';
 import { AgentName, DEFAULT_WAIT_TIMEOUT_MS, WaitPoll, WaitTimeout, parseOrThrow } from '../../core/schemas';
 import { TOOL } from '../../core/toolNames';
 import type { CliCommand } from '../command';
@@ -53,7 +53,7 @@ async function waitFor(ctx: HubContext, agentFlag: string | undefined, opts: Wai
 
 export const wait: CliCommand = {
   name: 'wait',
-  summary: 'Block until a question for this agent (--agent <name>, or this Claude Code session) arrives, print it, exit.',
+  summary: 'Block until a question or an answer for this agent (--agent <name>, or this Claude Code session) arrives, print it, exit.',
   options: {
     agent: { type: 'string' },
     timeout: { type: 'string' },
@@ -77,15 +77,14 @@ export const wait: CliCommand = {
         return EXIT_ENDED;
       }
       if (outcome.status === 'timeout') {
-        io.out(`agent-hub: no questions for ${name}. Start the waiter again if you are going idle.`);
+        io.out(`agent-hub: no question or answer for ${name}. Start the waiter again if you are going idle.`);
         return EXIT_TIMEOUT;
       }
-      const n = outcome.messages.length;
-      io.out(`agent-hub: ${n} question${n === 1 ? '' : 's'} waiting for ${name}`);
+      io.out(`agent-hub: ${wakeCount(outcome.messages.map((m) => m.kind))} waiting for ${name}`);
       for (const m of outcome.messages) {
         io.out(`- from ${m.from} (${m.sent}${m.about ? `, about ${m.about}` : ''}): ${m.subject}  [${m.id}]`);
       }
-      io.out(`Call ${TOOL.inbox}, answer with ${TOOL.reply}, then run "${again}" in the background again before going idle.`);
+      io.out(`Call ${TOOL.inbox}, answer questions with ${TOOL.reply}, then run "${again}" in the background again before going idle.`);
       return 0;
     } finally {
       process.off('SIGINT', onSignal);

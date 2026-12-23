@@ -32,6 +32,6 @@ schemas (`payloads.ts`), output builders (`output.ts`), the settings
 and allow-rule edits `hub install` makes (`install.ts`, `permissions.ts`), and the
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and
-the doorbell: an async Stop hook whose exit 2 wakes an idle session).
+the doorbell: async Stop and SessionStart hooks whose exit 2 wakes an idle session).
 `harness.ts` maps an MCP client to its harness and process. An adapter imports
 core only; `mcp` and `cli` import adapters.

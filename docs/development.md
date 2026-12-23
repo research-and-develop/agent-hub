@@ -85,7 +85,7 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   call: `node <abs path>/dist/hook.js claude <event>`, never `npx` or `tsx`
   (each adds hundreds of ms). It exits 0 and writes one JSON object or
   nothing; every failure fails open. One exception: an adapter's async hook
-  (Claude Code's doorbell, installed only as an async Stop hook) exits 2 when
+  (Claude Code's doorbell, installed only as async hooks) exits 2 when
   it claims a wake, with exactly the wake text on stderr; log lines are held
   until the end and dropped then (`src/hook/index.ts`). It opens the hub with
   `openForHook`, never spawns git (walk-only git dirs, no git port) and never

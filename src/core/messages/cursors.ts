@@ -2,7 +2,7 @@
  * Delivery cursors: per session, the highest message position (rowid, `seq`)
  * already handled for one purpose.
  *
- *   nudged_upto     shown in-turn by a hook (the doorbell skips these)
+ *   nudged_upto     shown in a turn, by a hook or by hub_inbox (the doorbell skips these)
  *   stop_held_upto  already held a Stop for
  *
  * A NULL cursor reads as 0. Several hook processes of one agent can race, so
@@ -16,7 +16,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { MessageSeq, type SessionId } from '../schemas';
+import { MessageSeq, type MessageId, type SessionId } from '../schemas';
 
 export const CURSOR_NAMES = ['nudged_upto', 'stop_held_upto'] as const;
 export type CursorName = (typeof CURSOR_NAMES)[number];
@@ -44,6 +44,19 @@ export function advanceCursor(db: DatabaseSync, session: SessionId, name: Cursor
     .prepare(`UPDATE agents SET ${col} = :to WHERE session_id = :session AND coalesce(${col}, 0) = :seen`)
     .run({ session, seen, to }).changes;
   return Number(changed) === 1;
+}
+
+/**
+ * The agent has just been shown exactly these messages in a turn: move
+ * `nudged_upto` past them, so no digest repeats them and no doorbell wakes it
+ * for them. One that arrived since is not among them and stays new. Never lowers it.
+ */
+export function markShown(db: DatabaseSync, session: SessionId, ids: readonly MessageId[]): void {
+  if (ids.length === 0) return;
+  db.prepare(
+    `UPDATE agents SET nudged_upto = max(coalesce(nudged_upto, 0), (SELECT coalesce(max(rowid), 0) FROM messages WHERE id IN (${ids.map(() => '?').join(',')})))
+     WHERE session_id = ?`,
+  ).run(...ids, session);
 }
 
 /** Lower each named cursor to at most `to`; a NULL cursor stays NULL. */

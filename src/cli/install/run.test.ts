@@ -23,7 +23,7 @@ describe('hub install claude', () => {
     const r = await install(f);
     expect(r.code).toBe(0);
     expect(f.calls).toEqual([mcp('remove', 'user'), mcp('add', 'user'), mcp('remove', 'local'), mcp('remove', 'project')]);
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
     expect(f.files.has(PROJECT) || f.files.has(LOCAL)).toBe(false);
     expect(r.out).toContain('Installed.');
   });
@@ -35,7 +35,7 @@ describe('hub install claude', () => {
     expect(before).toBeDefined();
     await install(f);
     expect(f.files.get(USER)).toBe(before);
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
   });
 
   it('scope move: ours leave the old scope (a file left empty is deleted), theirs stay', async () => {
@@ -44,7 +44,7 @@ describe('hub install claude', () => {
     f.seed(USER, { model: 'opus' });
     await install(f, '--scope', 'user');
     expect(f.files.has(PROJECT)).toBe(false);
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
     expect(f.json(USER).model).toBe('opus');
     expect(f.calls.slice(-4)).toEqual([mcp('remove', 'user'), mcp('add', 'user'), mcp('remove', 'local'), mcp('remove', 'project')]);
   });
@@ -84,7 +84,7 @@ describe('hub install claude', () => {
     expect(f.files.size).toBe(0);
     expect(r.out).toContain('dry run: nothing is changed');
     expect(r.out).toContain(`claude mcp add --scope project agent-hub -- "${NODE}"`);
-    expect(r.out).toContain(`${PROJECT}: add 6 hook(s) (with the doorbell)`);
+    expect(r.out).toContain(`${PROJECT}: add 7 hook(s) (with the doorbell)`);
   });
 
   it('no claude on PATH: prints the command, writes nothing, exit 1', async () => {
@@ -126,7 +126,7 @@ describe('hub install claude', () => {
     const f = fakeDeps();
     expect((await run(makeInstall(() => f.deps), ['claude'], outsideRepo())).code).toBe(0);
     expect(f.calls).toEqual([mcp('remove', 'user'), mcp('add', 'user')]);
-    expect(hookCount(f.json(USER))).toBe(6);
+    expect(hookCount(f.json(USER))).toBe(7);
     await expectHubError(run(makeInstall(() => f.deps), ['claude', '--scope', 'local'], outsideRepo()), 'NOT_A_GIT_REPO', '--scope user');
   });
 

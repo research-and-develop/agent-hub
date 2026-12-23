@@ -66,7 +66,7 @@ describe('across projects', () => {
     agent('c', X);
     agent('n', null);
     expect(send(a, { to: 'b' }).delivery).toMatch(/^b \(in y\) /);
-    expect(send(a, { to: 'c' }).delivery).toMatch(/^c sees it/);
+    expect(send(a, { to: 'c' }).delivery).toMatch(/^c can't be woken/);
     expect(send(a, { to: 'n' }).delivery).toMatch(/^n \(in no repo\) /);
   });
 

@@ -3,9 +3,10 @@
  * process's session, record that hooks run, then hand over to the event's
  * handler. Hooks read liveness, never write it: no sweep, no revive.
  *
- * `doorbell` carries a Stop payload but goes to its own async handler, never
- * to H3's `stop` (which would spend the turn-end hold in a process whose
- * output nobody reads); it keeps the hub context open until it is done.
+ * `doorbell` and `start-doorbell` carry a Stop and a SessionStart payload but
+ * go to their own async handler, never to H3's `stop` (which would spend the
+ * turn-end hold in a process whose output nobody reads) or to H1; it keeps
+ * the hub context open until it is done.
  */
 import { z } from '../../core/z';
 
@@ -60,7 +61,8 @@ export const claudeHook: HookAdapter = (event, input, deps) => {
       }
     }
     const call: ClaudeHookCall = { payload, ctx: noHub ? null : ctx, noHub, ...(schema ? { schema } : {}), env: deps.env, session, harnessPid };
-    if (event === 'doorbell' && payload.hook_event_name === 'Stop') {
+    const rings = event === 'doorbell' || event === 'start-doorbell';
+    if (rings && (payload.hook_event_name === 'Stop' || payload.hook_event_name === 'SessionStart')) {
       closeHere = false;
       return doorbell({ ...call, payload }).finally(() => ctx.close());
     }

@@ -11,8 +11,8 @@
  * Exec form (F0, 2.1.352): `{type:"command", command:<abs node.exe>,
  * args:[<abs hook.js>, "claude", <event>], timeout}` runs node as a direct
  * child of Claude Code, so the hook's ppid is the Claude process. The
- * doorbell (H4b) is a second Stop group, `async` + `asyncRewake` with its
- * own timeout (F0 step 2, 2.1.353); `--no-doorbell` leaves it out.
+ * doorbell (H4b) is a second group on Stop and on SessionStart, `async` +
+ * `asyncRewake` with its own timeout; `--no-doorbell` leaves both out.
  */
 import path from 'node:path';
 
@@ -40,8 +40,12 @@ export interface PlannedHook {
   timeout?: number;
 }
 
-/** The doorbell's entry: Claude Code still enforces `timeout` on an asyncRewake hook. */
-export const DOORBELL_HOOK: PlannedHook = { event: 'Stop', cli: 'doorbell', async: true, asyncRewake: true, timeout: DOORBELL_TIMEOUT_S };
+/** The doorbell's entries: Claude Code still enforces `timeout` on an asyncRewake hook. */
+const RINGS = { async: true, asyncRewake: true, timeout: DOORBELL_TIMEOUT_S } as const;
+export const DOORBELL_HOOKS: readonly PlannedHook[] = [
+  { event: 'SessionStart', cli: 'start-doorbell', ...RINGS },
+  { event: 'Stop', cli: 'doorbell', ...RINGS },
+];
 
 /** The hooks an install adds, one group each. */
 export const PLANNED_HOOKS: readonly PlannedHook[] = [
@@ -50,12 +54,12 @@ export const PLANNED_HOOKS: readonly PlannedHook[] = [
   { event: 'PreToolUse', cli: 'pre-tool-use', matcher: [...GATED_TOOLS].join('|') },
   { event: 'PostToolUse', cli: 'post-tool-use', matcher: '*' },
   { event: 'Stop', cli: 'stop' },
-  DOORBELL_HOOK,
+  ...DOORBELL_HOOKS,
 ];
 
 /** The planned hooks, with or without the doorbell. */
 export const plannedHooks = (opts: { doorbell: boolean }): readonly PlannedHook[] =>
-  opts.doorbell ? PLANNED_HOOKS : PLANNED_HOOKS.filter((h) => h !== DOORBELL_HOOK);
+  opts.doorbell ? PLANNED_HOOKS : PLANNED_HOOKS.filter((h) => !DOORBELL_HOOKS.includes(h));
 
 export interface HookCommand {
   /** Absolute node executable (`process.execPath` at install). */

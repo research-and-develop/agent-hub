@@ -98,8 +98,8 @@ into two groups, and the adapter contract has to allow both:
   OpenCode's TUI listens on a **random port** unless started with `--port`,
   so its adapter must report the URL from inside, through its plugin.
 
-Wake rules don't change between shapes: questions only, metered, and from
-live senders.
+Wake rules don't change between shapes: questions from live senders, and
+answers to the agent's own questions, metered.
 
 Windows process lesson from the tests: killing the shell that launched
 `opencode serve` left `opencode.exe` running and holding the port, because
@@ -115,14 +115,15 @@ priority, because its wake path is server-mode only.
 
 **The doorbell (Claude Code idle-wake):** a second `Stop` hook,
 `async` + `asyncRewake`, that `hub install claude` adds (Claude Code 2.1.353
-or later; `--no-doorbell` leaves it out). Claude Code runs it in the
+or later; `--no-doorbell` leaves it out), and the same on `SessionStart`, for a
+session that has had no turn yet. Claude Code runs it in the
 background at every turn end; it waits, polling `PRAGMA data_version` about
 once a second (cheap, and changed only by *other* connections' commits;
-`fs.watch` on SQLite is unreliable on Windows), and when a question the agent
-was never shown arrives it claims it and exits 2, which starts a new turn
+`fs.watch` on SQLite is unreliable on Windows), and when a question, or an answer
+to the agent's own, that it was never shown arrives it claims it and exits 2, which starts a new turn
 with its text (verified 2026-12-21). It stays only while its turn is the
 latest one (by the harness's turn id), so it never rings into a busy turn,
-and it leaves within the hook's timeout (~59 min). `hub wait [--agent]` is
+and it leaves within the hook's timeout (24 h). `hub wait [--agent]` is
 the same waiter as a command, for other harnesses and by hand. Rejected
 alternatives: `claude -p --resume` (two writers on one transcript); a
 `Stop` hook that blocks while it waits (the session looks permanently busy,
@@ -132,8 +133,9 @@ costs the agent a tool call and depends on it complying). An async hook doesn't 
 turn end and needs nothing from the agent. Details:
 [`claude-code-adapter.md`](claude-code-adapter.md#the-doorbell).
 
-**Wake guardrails:** only questions wake an agent (notices wait until it's
-next active), wakes are limited per sender per hour, and permissions don't
+**Wake guardrails:** only a question, or an answer to a question the agent
+itself asked, wakes it (other notices wait until it's next active, so a
+"thanks" ends an exchange), wakes are limited per sender per hour, and permissions don't
 transfer: an agent woken by a peer acts for the peer, so anything its own
 permissions would block goes back to the human.
 
@@ -232,9 +234,10 @@ claimed, so ask, don't fix").
 - **The unread nudge.** Every tool result carries "N unread messages — call
   inbox" while something is unread. This is pull-level delivery that reaches
   an agent mid-turn on whatever hub tool it calls next, with no hooks needed.
-- **Waking is metered.** `hub wait` wakes only for open, unread, unexpired
-  questions from live senders, each at most once (`notified_at`), within 6
-  wakes per sender per hour.
+- **Waking is metered.** An agent is woken only for open, unread, unexpired
+  questions from live senders, and for unread answers to questions it asked and
+  didn't take back (a late answer too, and one whose sender has left). Each
+  wakes at most once (`notified_at`), within 6 wakes per sender per hour.
 - **`AGENT_HUB_NAME`** auto-registers under that name when the MCP client
   connects, so a terminal can be named once. Without it the session gets a
   default name.

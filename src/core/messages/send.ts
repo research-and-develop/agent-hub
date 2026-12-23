@@ -60,13 +60,14 @@ export interface SendResult {
   delivery: string;
 }
 
-function deliveryNote(me: AgentRow, to: AgentRow): string {
+/** When the recipient gets it. `wakes`: this message is a question or an answer, which may wake an idle agent. */
+function deliveryNote(me: AgentRow, to: AgentRow, wakes: boolean): string {
   const where = sameProject(me.project, to.project) || (me.project === null && to.project === null) ? '' : ` (in ${to.project === null ? 'no repo' : projectDisplayName(to.project)})`;
   const who = `${to.name}${where}`;
   if (to.ended_at !== null) return `${who}'s session has ended; the message is stored but nobody may read it.`;
-  if (to.delivery === 'idle-wake') return `${who} is woken for questions when idle.`;
-  if (to.delivery === 'pull') return `${who} sees it the next time it checks its inbox.`;
-  return `${who} gets it during its current turn (${to.delivery}).`;
+  if (to.delivery === 'idle-wake') return wakes ? `${who} is woken for it if idle.` : `${who} sees it in its next turn: a notice doesn't wake an idle agent.`;
+  if (to.delivery === 'pull') return `${who} can't be woken: it sees this the next time it checks its inbox.`;
+  return `${who} gets it during its current turn. If it is idle it can't be woken now, and sees this when its next turn starts.`;
 }
 
 /** Names shown when a recipient isn't found. */
@@ -147,7 +148,7 @@ export function sendMessage(ctx: HubContext, input: SendMessageInput): SendResul
   // Staleness compares the sender's HEAD with the recipient's repo: only worth it within one project.
   const head = sameProject(me.project, to.project) ? (ctx.git.context()?.head ?? null) : null;
   const sent = withImmediateTx(db, () => insertMessage(ctx, me, { ...input, to, head }));
-  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery: deliveryNote(me, to) };
+  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery: deliveryNote(me, to, input.kind === 'question') };
 }
 
 export function replyToMessage(ctx: HubContext, input: ReplyInput): SendResult & { closedQuestion: boolean } {
@@ -184,7 +185,10 @@ export function replyToMessage(ctx: HubContext, input: ReplyInput): SendResult &
     if (answeringQuestion) {
       db.prepare("UPDATE messages SET closed_at = :now, closed_reason = 'answered', read_at = coalesce(read_at, :now) WHERE id = :id").run({ now, id: current.id });
     }
-    return { messageId: sent.id, threadId: sent.threadId, to: other.name, kind, superseded: 0, delivery: deliveryNote(me, other), closedQuestion: answeringQuestion };
+    // The same rule as `pendingWakes`: any reply to a question they asked and didn't take back.
+    const isAnswer = current.to_session === me.session_id && current.kind === 'question' && (answeringQuestion || current.closed_reason === 'answered');
+    const delivery = deliveryNote(me, other, kind === 'question' || isAnswer);
+    return { messageId: sent.id, threadId: sent.threadId, to: other.name, kind, superseded: 0, delivery, closedQuestion: answeringQuestion };
   });
 }
 

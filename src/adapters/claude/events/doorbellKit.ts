@@ -13,12 +13,13 @@ import { sendMessage } from '../../../core/messages/send';
 import { HarnessVersion, Pid, RegisterInput, SendMessageInput, type SessionId } from '../../../core/schemas';
 import type { TestContextOptions, sharedHub } from '../../../core/testContext';
 import type { HookWake } from '../../hook';
-import { ClaudePayload, type StopPayload, type UserPromptSubmitPayload } from '../payloads';
+import { ClaudePayload, type SessionStartPayload, type StopPayload, type UserPromptSubmitPayload } from '../payloads';
 import { doorbell, type DoorbellOptions } from './doorbell';
 import type { ClaudeHookCall } from './index';
 
 export const CLAUDE = Pid.parse(777);
 export const LIFETIME_MS = 60_000;
+export const JOIN_MS = 20_000;
 
 type Hub = ReturnType<typeof sharedHub>;
 
@@ -47,6 +48,12 @@ export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts
     return p;
   };
 
+  const startPayload = (source = 'startup'): SessionStartPayload => {
+    const p = ClaudePayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source });
+    if (p.hook_event_name !== 'SessionStart') throw new Error('session start payload expected');
+    return p;
+  };
+
   /** The UserPromptSubmit of a new turn. */
   const prompt = (prompt_id: string): UserPromptSubmitPayload => {
     const p = ClaudePayload.parse({ hook_event_name: 'UserPromptSubmit', cwd: 'C:\\work\\repo', prompt_id });
@@ -64,7 +71,7 @@ export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts
   });
 
   /** A doorbell process: its own connection; `step()` lets it run to its next sleep. */
-  function start(over: { payload?: StopPayload; ctx?: HubContext; opts?: Partial<DoorbellOptions> } = {}) {
+  function start(over: { payload?: StopPayload | SessionStartPayload; ctx?: HubContext; opts?: Partial<DoorbellOptions> } = {}) {
     const ctx = over.ctx ?? agent();
     let pending: { ms: number; resolve: () => void } | null = null;
     let sleeps = 0;
@@ -78,7 +85,7 @@ export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts
     };
     let done = false;
     let result: HookWake | null = null;
-    const opts: DoorbellOptions = { clock, settleMs: 1_500, refreshMs: 30_000, lifetimeMs: LIFETIME_MS, pollMs: 1_000, ...over.opts };
+    const opts: DoorbellOptions = { clock, settleMs: 1_500, refreshMs: 30_000, lifetimeMs: LIFETIME_MS, joinMs: JOIN_MS, pollMs: 1_000, ...over.opts };
     const running = doorbell(call(over.payload ?? stopPayload(), ctx), opts).then((r) => {
       done = true;
       result = r;
@@ -117,5 +124,5 @@ export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts
     mcp.db().prepare('SELECT waiter_pid, waiter_seen_at, delivery, nudged_upto, stop_held_upto, ended_at FROM agents WHERE session_id = ?').get(me);
   const notified = (id: string) => mcp.db().prepare('SELECT notified_at FROM messages WHERE id = ?').get(id);
 
-  return { dead, isPidAlive, agent, mcp, me, asker, ask, stopPayload, prompt, call, start, row, notified };
+  return { dead, isPidAlive, agent, mcp, me, asker, ask, stopPayload, startPayload, prompt, call, start, row, notified };
 }
