@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Codex adapter
-status: draft
+status: active
 created: 2026-12-23
 updated: 2026-12-23
 scope: [adapters, codex, hooks, delivery, mcp, cli, install]
@@ -10,9 +10,10 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 
 # Plan: Codex adapter
 
-> ## DRAFT
-> Phase 0 is done except F2, which is next; reviewed three times. The mechanism was proven on the real Codex 0.179.0 with a
-> scratch config and a fake model (see [Evidence](#evidence)).
+> ## 🟢 ACTIVE
+> Phase 0 is done (F0 to F3); **H1 is next**, not started. Until H1 to H3 and I1 are done, a Codex session
+> gets the hub tools and an identity of its own, but no hooks, no wake and no installer. Reviewed three times. The mechanism
+> was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
 - **Goal:** `hub install codex` makes every Codex session on the machine a full
@@ -22,7 +23,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 - **Why:** the first harness that is not Claude Code, so it also proves that the
   adapter contract isn't Claude-shaped.
 - **Behavioural contract:** Claude Code behaviour and hook output stay byte for
-  byte the same. Hooks fail open. No schema migration. No runtime dependency.
+  byte the same. Hooks fail open. No schema migration for Codex (005 came with
+  `hub status`, not with this plan). No runtime dependency.
   Our server keeps refusing `server/discover` (C1).
 - **Minimum version:** 0.179.0, the only one where everything below was seen. An older
   Codex keeps today's behaviour: hub tools, level `pull`, no hooks.
@@ -458,6 +460,11 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   reads as before. Real Codex through F0's script: a comment in `config.toml` survives.
   Claude's install tests are unchanged.
 - **Notes:** F0's script is only run here, not edited: H3 may be editing it.
+  - Since 2026-12-23 `npm run update:live` ends with `hub install claude`. Decide here how it also updates
+    an installed Codex, without installing it for someone who never did. C6 still holds: an update must not change
+    the hook entries.
+  - `hub status` already names the sessions that run an old server build (`agents.server_build`). That matters
+    more for Codex: its hooks run in that server, so an old session keeps old hook behaviour too.
 
 ## Phase 3 — Live check and docs
 
@@ -476,7 +483,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **Depends on:** V1
 - **Files:** `docs/codex-adapter.md` (new), `docs/design.md` (survey row, wake shapes,
   phase 3), `docs/development.md` (MCP tools, protocol rule C1), `README.md`,
-  `AGENTS.md` (table row, commands), `src/adapters/README.md`
+  `AGENTS.md` (table row, commands), `src/adapters/README.md`; in `docs/development.md` also
+  "Updating the live hub", which says hooks need no restart: untrue for Codex
 - **Steps:** write with `wiki-doc`. `design.md` calls Codex a sender-side push; it is
   now the receiver's own server that queues, so senders need no Codex knowledge. The doc
   names the accepted limits: decision 3, E29, E35, E37.
