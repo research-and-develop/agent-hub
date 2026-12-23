@@ -1,0 +1,442 @@
+---
+type: plan
+title: Codex adapter
+status: draft
+created: 2026-12-23
+updated: 2026-12-23
+scope: [adapters, codex, hooks, delivery, mcp, cli, install]
+related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, claude-code-adapter]
+---
+
+# Plan: Codex adapter
+
+> ## DRAFT
+> Nothing is built; reviewed twice, ready to start with F0, F1 and F2. The mechanism was proven on the real Codex 0.179.0 with a
+> scratch config and a fake model (see [Evidence](#evidence)).
+
+- **Created:** 2026-12 · **design.md phase:** 3
+- **Goal:** `hub install codex` makes every Codex session on the machine a full
+  hub member: it joins by itself, sees messages while it works, is held once at a
+  turn end while a question waits, is refused edits to files another agent
+  claimed, and is woken when idle.
+- **Why:** the first harness that is not Claude Code, so it also proves that the
+  adapter contract isn't Claude-shaped.
+- **Behavioural contract:** Claude Code behaviour and hook output stay byte for
+  byte the same. Hooks fail open. No schema migration. No runtime dependency.
+  Our server keeps refusing `server/discover` (C1).
+- **Minimum version:** 0.179.0, the only one where everything below was seen. An older
+  Codex keeps today's behaviour: hub tools, level `pull`, no hooks.
+
+## Decisions (confirmed with user, 2026-12-23)
+
+1. **Hooks run through the hub's MCP server** (Codex's `mcp_tool` hooks), not
+   through `dist/hook.js`.
+2. **Idle wake is on by default** through `codex queue`; `--no-doorbell` leaves it
+   out. The queued text says it is from agent-hub and not the user, and never
+   carries another agent's words.
+
+Carried over from the Claude Code adapter, told to the user, no objection: user
+scope, hub tools run without a prompt (`--no-allow` leaves that out), subagents
+are not separate agents.
+
+## Evidence
+
+"Probe": run 2026-12-23 on Windows with the real `codex.exe`, an isolated
+`CODEX_HOME`, a fake Responses API on localhost and a logging MCP server. "Source":
+read in `openai/codex` at `rust-v0.179.0`.
+
+| # | Fact | How known |
+| --- | --- | --- |
+| E1 | `mcp_tool` hooks fire for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`. Added context reaches the model, a denied patch is not applied, a held Stop continues the turn, and empty content means "no output" | probe, 0.179.0 and 0.150.1 |
+| E2 | A tool with `_meta.ui.visibility: ["app"]` is hidden from the model but callable by hooks, with no approval prompt. Listing it in `disabled_tools` blocks the hook too, silently | probe |
+| E3 | Hook calls carry `_meta.threadId`. Model calls also carry `_meta.callId` and (0.179.0) `_meta.sessionId` | probe |
+| E4 | One MCP server process per thread that uses it, its cwd the thread's cwd, even when several threads live in one Codex process. Connections are shared only with a server that accepts protocol 2026-07-28 | probe + source (`connection_pool.rs`) |
+| E5 | When Codex has our tool list cached, the server starts only at the first tool or hook call | probe (second thread) |
+| E6 | TUI sessions can live in one shared background process (`daemon_auto_start`, on by default), so the parent pid does not identify a session | source |
+| E7 | The server gets a short, fixed list of environment variables. Others arrive only if named in `env_vars` | probe |
+| E8 | An archived thread's server is killed without its stdin closing; the pid is gone within 3 s | probe |
+| E9 | `codex queue --thread <id>` started a turn in an idle thread 7.0 and 8.2 s after the command, which itself took 0.11 to 0.15 s. Codex looks at its queue every 10 s, and only starts a queued message when the thread is idle, never after an interrupt | probe (app-server) + source (`ext/queue`) |
+| E10 | A queued message reaches the model as a plain **user** message; hook context arrives as a **developer** message | probe |
+| E11 | A hook the user has not approved is skipped without any message in `codex exec` | probe |
+| E12 | Approval is stored per hook under `<file>:<event>:<group index>:<handler index>` with a hash of its definition. Moving or changing an entry voids it | source (`hook_key`, `hook_hash`) |
+| E13 | A hook input placeholder (`${turn_id}`) that is missing from the event fails that hook. The default failure policy is to continue | source |
+| E14 | For patches, `tool_name` is `apply_patch` and `tool_input` is `{command: <patch text>}`; one patch can touch many files | probe + source |
+| E15 | In a subagent, the hook payload's `session_id` is the root's and `_meta.threadId` is the subagent's own | source |
+| E16 | `config/batchWrite` on `codex app-server` edits `config.toml` and keeps comments. `codex mcp add` drops every extra key of our entry. `codex mcp remove` removes only our entry | probe |
+| E17 | `hooks/list` on `codex app-server` reports each hook's trust status | probe |
+| E18 | An MCP tool call times out after 60 s by default; `hub_ask` may block for 120 s | docs + `inputs.ts` |
+| E19 | In hook payloads our tools are `mcp__agent_hub__<tool>`: Codex turns `-` into `_` | probe |
+| E20 | One handler type Codex doesn't know makes it drop the whole `hooks.json`, the user's own hooks included | probe |
+| E21 | A hook's timeout covers starting the server and the call. A late answer is discarded, but our handler still runs to its end | source (`hook_mcp_executor.rs`) |
+| E22 | Hooks in both `hooks.json` and `[hooks]` of `config.toml` work, with a warning at every start | source (`discovery.rs`) |
+| E23 | Codex thread ids are UUIDs (v7) that `SessionId` accepts; `codex_hook` is not caught by the `hub_` name guard | probe + `ids.ts`, `tool-names.test.ts` |
+
+## Key contracts
+
+- **C1. Never accept MCP 2026-07-28 for Codex** without redesigning this: Codex
+  would then run several sessions through one process (E4), and "one process, one
+  session" breaks silently. F2 adds a test that names this reason.
+- **C2. The hub session id is the root thread's id** (E15, E23). A process whose
+  `_meta.threadId` equals the root id (a hook's `session_id`, a model call's
+  `_meta.sessionId`) **owns** the row. Any other process is a subagent's: it
+  **borrows** the root's row, so its tools and its edit gate act as the main agent,
+  as in Claude Code. A borrower never registers, renames, revives, heartbeats,
+  waits or ends the session, and its other hooks answer with nothing. It checks on
+  every call that the root looks live by the sweep's rule (pid and heartbeat, not just
+  `ended_at`), and its own sweep doesn't spare the borrowed row. No live root: its
+  tools say the main agent isn't registered, and its gate acts as an unregistered caller.
+- **C3. One owner per row, by pid; the newest call from the root thread wins.** Such a
+  call takes the row over, from a dead process or a live one. Heartbeat, revive, waker
+  and `stop()` act only while the row's pid is their own.
+- **C4. The hook tool never returns `isError`** and adds no unread nudge. "Nothing to
+  say" is an empty content list, never the text `null`. It refuses a call that has
+  `_meta.callId` (a model call).
+- **C5. Peer text is data.** Hook text arrives with developer authority (E10), so
+  every subject goes through the same framing as in the Claude adapter. The queued
+  wake text holds only our words, agent names and tool names.
+- **C6. Hook definitions are frozen once released** (E12): changing one makes every
+  user approve again. Behaviour changes happen in the server, not in `hooks.json`.
+- **C7. A hook call never delivers late or blocks the server.** It works on a hook
+  context (500 ms busy timeout, no git process), and commits no cursor once it is
+  cancelled or 5 s old. A process's first call counts from the process's start, because
+  Codex's clock does too (E21).
+
+---
+
+## Status legend
+
+- `[ ]` not started
+- `[/]` in progress (agent name + date in the task's Notes)
+- `[x]` done: Acceptance met and `npm run ts-check` + `npm test` green
+- `[!]` blocked (explain in Notes; name the blocking task id)
+
+## Status dashboard
+
+| Phase | Title | Tasks | State |
+| ---: | --- | :---: | --- |
+| 0 | Foundations | F0–F3 | `[ ]` |
+| 1 | Delivery and gate | H1–H3 | `[ ]` |
+| 2 | Install | I1 | `[ ]` |
+| 3 | Live check, docs | V1, D1 | `[ ]` |
+
+## How to use this plan (for agents)
+
+Follow `AGENTS.md` and the docs its table names.
+
+- F0 and F1 may run in parallel; F2 follows F1. F0's answers can change H1 to H3, so
+  H1 waits for all three.
+- F3 needs the user and blocks only H3 and V1.
+- After H1: H2, H3 and I1 may run in parallel; H1 leaves a stub for each file they fill.
+- V1 needs the user: approving hooks and watching a real TUI can't be scripted.
+
+## Target architecture
+
+```
+Codex thread ──(own stdio MCP server process: dist/mcp.js)
+   ├─ model calls  → hub_* tools (unchanged)
+   └─ hook calls   → codex_hook {event, …}   listed only to Codex, hidden from the model
+                       └─ src/adapters/codex/dispatch → one JSON object as text, or no content
+   idle (after an allowed Stop) → waker in the same process → `codex queue --thread <own id>`
+```
+
+- **Joining.** Codex sessions don't register at `initialized`, because a subagent's
+  server looks the same at that moment. The first call decides owner or borrower
+  (C2): normally the SessionStart hook, else whatever comes first, so a server restarted
+  in the middle of a thread rejoins too. **Accepted limit:** a session whose hooks aren't
+  approved and that never calls a hub tool can't be seen or messaged.
+- **The hook tool is not a `defineTool` tool** (C4) and not in `TOOLS`: it is its own
+  small type in `src/mcp/`, and `AGENTS.md` names the exception.
+- **`harness_pid` stays NULL** for Codex (E6). Codex's `turn_id` goes into `turn_id`.
+- **Hook entries** in `$CODEX_HOME/hooks.json`, one group each, type `mcp_tool`,
+  server `agent-hub`, tool `codex_hook`, timeout 10 s:
+
+  | Event | Matcher | Input besides `event`, `cwd`, `session_id` |
+  | --- | --- | --- |
+  | `SessionStart` | | `source` |
+  | `UserPromptSubmit` | | `turn_id` |
+  | `PreToolUse` | `apply_patch` | `turn_id`, `tool_name`, `tool_input` |
+  | `PostToolUse` | `*` | `turn_id`, `tool_name` |
+  | `Stop` | | `turn_id`, `stop_hook_active` |
+
+- **MCP entry** `[mcp_servers.agent-hub]`, the keys that are ours: `command`; `args`
+  (`mcp.js`, plus `--no-wake` for `--no-doorbell`); `tool_timeout_sec = 150` (E18);
+  `env_vars` with `CODEX_HOME`, `CODEX_SQLITE_HOME`, `AGENT_HUB_DB`,
+  `AGENT_HUB_LOG_LEVEL`, `AGENT_HUB_AUTO_REGISTER`, `AGENT_HUB_RETENTION_DAYS` (E7);
+  and, unless `--no-allow`, `default_tools_approval_mode = "approve"`.
+  `AGENT_HUB_NAME` is left out: in the shared process every session would get the same one.
+
+---
+
+## Phase 0 — Foundations
+
+### `[ ]` F0 — Repeatable probe, and the questions a script can answer
+- **Depends on:** —
+- **Files:** `scripts/probe-codex/` (new: fake model, driver, README),
+  `src/adapters/codex/fixtures/<version>/`
+- **Steps:** turn the 2026-12-23 probe into a script that runs the installed Codex
+  with an isolated `CODEX_HOME` and `AGENT_HUB_DB`, never the user's. Resolve
+  `codex` the way a shell does: an npm update left an old 0.150.1 `codex.exe` beside
+  the real one. Record each hook call's arguments and `_meta` as fixtures. Answer:
+  1. Subagent: its own server process? Do its patches reach `PreToolUse`? Do C2's ids hold?
+  2. `resume`, `fork` and compaction over the app-server: which `source`, which thread
+     id, and is the old server gone before the new one starts?
+  3. After an interrupt, or a turn that ends in an error: does `Stop` fire?
+  4. A `Stop` continued by *another* hook: which hook calls follow, and when?
+  5. Whose environment do `env_vars` come from, with two clients on one shared process?
+  6. Time added per tool call by the PostToolUse hook, against no hook (alternating
+     runs, median and p95).
+  7. When a hook times out, does Codex send `notifications/cancelled`?
+- **Acceptance:** real payloads for the five events are committed, plus a subagent's;
+  every question has an answer with its evidence in Notes; tasks that an answer
+  changes are updated and re-attacked before coding.
+- **Notes:** 0.180.0 was already tagged on 2026-12-23. If the installed version has
+  moved, probe that one too.
+
+### `[ ]` F1 — Share what isn't Claude-specific
+- **Depends on:** —
+- **Files:** `src/adapters/shared/` (new: `framing.ts`, `digest.ts`, `hold.ts`,
+  `gate.ts`, `orient.ts`, `hookContext.ts` from `src/hook/context.ts`,
+  `findOnPath.ts` from `src/cli/install/claudeCli.ts`, `version.ts` from
+  `claude/capabilities.ts`), `src/hook/{context,index}.ts`,
+  `src/cli/install/{claudeCli,doorbellGate}.ts`, `src/adapters/claude/{output,capabilities}.ts`,
+  `src/adapters/claude/events/{inTurn,stop,editGate,sessionStart,doorbell}.ts`, tests that
+  import the moved names, `src/adapters/README.md`
+- **Steps:** move the text builders, the plan and commit pairs, the per-file gate
+  decision and the registered agent's orientation text. Each takes a context and
+  ids, never a Claude payload. Claude's handlers keep reading payloads and building
+  Claude's JSON. A move, not a rewrite.
+- **Acceptance:** Claude tests change only in import paths, no fixture or expected
+  output changes; `adapters/shared` imports only core.
+- **Notes:**
+
+### `[ ]` F2 — The server learns about callers
+- **Depends on:** F1
+- **Files:** `src/mcp/protocol/{messages,server}.ts` (+tests), `src/mcp/{server,defineTool,runtime,testClient}.ts`
+  (+tests), `src/mcp/codexHook.ts` (new, a stub that returns no content),
+  `src/adapters/codex/capabilities.ts` (new: the 0.179.0 check),
+  `src/core/{session,context}.ts`, `src/core/agents/{register,heartbeat,liveness}.ts` (+tests), `AGENTS.md`
+- **Steps:**
+  - Parse `_meta` leniently (`threadId`, `sessionId`, `callId`) and pass it to a
+    tool's `call`, with a signal that says when the call was cancelled. An unreadable
+    `_meta` is dropped, never a failed call.
+  - Let the tool list depend on the client; a listing may carry `_meta`. The hook
+    tool is listed and callable only for Codex from 0.179.0.
+  - For those clients skip registering at `initialized`, then own or borrow (C2).
+    `registerSession` accepts a preset id: without a row it inserts one, else it takes
+    the row over (C3), keeping kind, task, name and whether the name was chosen. If the
+    name was taken meanwhile, it gets a default one.
+  - C3 in `heartbeat`, in revive and in the runtime's `stop()`.
+- **Acceptance:** tests: Claude Code, unknown clients and Codex below 0.179.0 see
+  today's exact list and register as today; two Codex threads give two rows; a
+  subagent gives none, and its `hub_claim` is the root's claim; `hub_register` in a
+  subagent is refused, and so is its `hub_claim` when the root's process is dead but not
+  yet swept; a resumed thread keeps its name, task and chosen-name flag; with two live
+  processes on one thread the last caller holds the row, the other doesn't touch it, and
+  its exit leaves the row alive; a cancelled call sees its signal; a model call to `codex_hook` is refused;
+  `server/discover` still answers -32601, with C1's reason in the test.
+- **Notes:**
+
+### `[ ]` F3 — Questions only a real TUI can answer (with the user)
+- **Depends on:** F0
+- **Files:** this plan's Notes only
+- **Steps:** with F0's logging server in an isolated `CODEX_HOME`, the user watches:
+  1. Closing the TUI while the shared process runs: how long do the thread and our
+     server live, and does a queued message start a turn nobody sees?
+  2. `/clear`, `/new` and `/side`: is the old thread kept, and does it stay wakeable? Is
+     a side conversation told apart from a fork?
+  3. What does the TUI show for each hook, and what are the exact steps to approve one?
+- **Acceptance:** each answered in Notes. If a session nobody watches can be woken, H3
+  gets a rule that prevents it (or wake for the shared process is dropped), attacked
+  and agreed with the user before H3 starts.
+- **Notes:**
+
+## Phase 1 — Delivery and gate
+
+### `[ ]` H1 — Dispatch, orientation, digest, hold
+- **Depends on:** F0, F1, F2
+- **Files:** `src/adapters/codex/{payloads,dispatch,output,capabilities}.ts` (+tests),
+  `src/adapters/codex/events/{sessionStart,inTurn,stop}.ts` (+tests), stubs
+  `events/editGate.ts` and `waker.ts`, `src/mcp/codexHook.ts` (+test)
+- **Steps:** decode the arguments with a schema per event, own or borrow, record that
+  hooks run (a failure there never skips the event), then hand over under C7.
+  Whichever call comes first registers before anything else, so SessionStart always knows
+  the agent's name; only that step uses the server's own context, which may create or
+  migrate the file and ask git for the worktree. The digest
+  skips results of our own tools (E19). The hold follows the Claude rules,
+  `stop_hook_active` included. Every call also tells the waker "busy" or "turn
+  allowed to end". Capability: `turn-end` from 0.179.0.
+- **Acceptance:** each of the five fixtures has a hand-written, non-empty expected
+  output for a hub with something to say, and an empty one for a quiet hub; a
+  subagent's fixture gives nothing; a peer subject with markup comes out framed; an
+  unread message adds no second block; `turn_id` and `hook_seen_at` are written; a
+  throw, a bad payload, a locked DB and a newer schema all give empty content within
+  2 s; a call past its deadline or cancelled moves no cursor, a slow server start
+  included; in a fresh process `Stop` or `PostToolUse` as the first call joins the
+  session, with the repo's root as its worktree even from a subfolder.
+- **Notes:**
+
+### `[ ]` H2 — Edit gate for patches
+- **Depends on:** H1
+- **Files:** `src/adapters/codex/patchPaths.ts` (+test),
+  `src/adapters/codex/events/editGate.ts` (+test), `src/adapters/shared/gate.ts`
+- **Steps:** read the paths from `*** Add File:`, `*** Update File:`,
+  `*** Delete File:` and `*** Move to:` lines outside hunk bodies, relative to the
+  payload's `cwd`. Check each distinct file with the shared decision. Any denied file
+  denies the whole patch (Codex applies it as one). The text names up to 3 denied
+  files, then "+N more"; with none denied, notes are joined the same way. Text that
+  doesn't parse as a patch: no output.
+- **Acceptance:** table tests: many files; a move onto a claimed file; a hunk line
+  that looks like a marker (`+*** Add File: x`); CRLF; absolute and `\\?\` paths; a patch
+  outside any repo; **a subagent patching a file its root claimed is allowed, one
+  another agent claimed is denied**; 1,000 files in one folder within 2 s; the text
+  stays within the existing limit. Claude's gate output is unchanged.
+- **Notes:** best-effort, like Claude's: edits made by shell commands mostly don't pass here.
+
+### `[ ]` H3 — Idle wake
+- **Depends on:** H1, F3
+- **Files:** `src/adapters/codex/{waker,codexCli}.ts` (+tests),
+  `src/adapters/codex/capabilities.ts`, `src/mcp/index.ts`, `src/core/messages/doorbellWake.ts`
+  (+test), `scripts/probe-codex/`
+- **Steps:**
+  - One waker per process, never in a borrower, off with `--no-wake`. An allowed `Stop`
+    starts a new generation after a 1.5 s settle delay; any other call of the thread
+    ends the current one. Only the current generation may take, refresh, claim or
+    leave the slot, since they all share one pid. No time limit while the thread
+    lives. No `Stop`, no waiting.
+  - It reuses the slot, plan and claim of `agents/waiter.ts` and
+    `messages/doorbellWake.ts`. It never rejects and never throws into the server.
+  - On a claim, run `codex queue --thread <own thread id> --message <text>` once, with a
+    30 s limit, no shell, hidden window and piped output (stdout is the protocol).
+    Launcher: on Windows a `.exe` directly, or the native `codex.exe` behind npm's
+    `.cmd` shim; elsewhere the file found on PATH.
+  - Non-zero exit: give the claim back (`notified_at`, and `stop_held_upto` if nobody
+    moved it since) and try again at the next check, three times at most. A timeout
+    may have queued the message, so its claim stays spent. After three failures, or
+    with no `codex`: stop waking for this session and drop the level to `turn-end`.
+  - The text is one line, and says it may be outdated if the questions were already
+    answered. Capability: `idle-wake` from 0.179.0.
+- **Acceptance:** tests with a fake clock and a fake runner: one wake per question;
+  none for notices, expired questions, gone senders or over the hourly limit; two
+  questions give one command; Stop, call, Stop leaves exactly one live generation
+  holding the slot; a turn starting between plan and claim cancels it; F0's event
+  sequences for an interrupt and for a foreign Stop hook give no command; a failed
+  command leaves the question wakeable; a throwing DB and a failing spawn leave the
+  server answering; the arguments hold no peer text; `--no-wake` never waits and stays
+  at `turn-end`. Launcher table tests for Windows and POSIX. F0's script shows a real wake.
+- **Notes:**
+
+## Phase 2 — Install
+
+### `[ ]` I1 — `hub install codex` / `hub uninstall codex`
+- **Depends on:** H1
+- **Files:** `src/adapters/codex/install.ts` (+test), `src/cli/install/codex/`
+  (new: `appServer.ts`, `run.ts`, tests), `src/cli/commands/{install,agents,status}.ts` (+tests),
+  `src/core/agents/list.ts` (+test), `src/cli/install/deps.ts`, `src/cli/main.ts`
+- **Steps:**
+  - User scope only; another `--scope` is refused with the reason. `$CODEX_HOME`, else
+    `~/.codex`.
+  - Version from `codex --version`. Below 0.179.0 or unreadable: MCP server only, say
+    why, and remove hook entries of ours that are already there (E20).
+  - Order: parse `hooks.json` (refuse what can't be edited safely); print the plan
+    (`--dry-run` stops); write the MCP keys that are ours with `config/batchWrite`
+    through a short-lived `codex app-server`, leaving the entry's other keys alone;
+    write `hooks.json` with the existing temp file, rename and changed-since-read
+    check; if that fails, restore the earlier MCP keys. No `codex` or a failed first
+    write: change nothing, print the block to paste.
+  - **Positions** (E12). An entry of ours is replaced where it is; a new one goes
+    last. Uninstall leaves an empty group in place when groups of the user's
+    follow it, and removes it otherwise. An unchanged entry is not rewritten.
+    Uninstall also runs `codex mcp remove agent-hub`.
+  - **Name what could go wrong:** another MCP entry that runs our `mcp.js` (each session
+    would join twice); `enabled = false` or a tool filter on ours (it blocks the hooks,
+    E2); hooks also in `config.toml` (E22); other Codex apps that share this home and
+    may be older (E20).
+  - Afterwards read `hooks/list` and report which of ours still need approval, with
+    F3's exact steps. **Never write a trust hash and never suggest
+    `--dangerously-bypass-hook-trust`**: approving is the user's decision.
+  - When our entries are in `hooks.json`, `hub status` asks `hooks/list` too and names
+    those that wait for approval: a session with unapproved hooks may have no row to flag.
+    `hub agents` flags the Codex sessions that do have one and whose hooks never ran.
+- **Acceptance:** tests on a fake `codex`: the exact MCP keys and the exact five hook
+  entries (a golden file, C6), with `--no-allow` and with `--no-doorbell`; a foreign
+  hook before, between and after ours keeps its position through install, re-install
+  and uninstall; re-install changes no byte; a user's own `env` in our entry survives;
+  `--dry-run`, an old version, no `codex` and a refused scope each write nothing they
+  shouldn't; each warning above appears; a failed second write restores the first; no
+  code path writes `trusted_hash`; `hub status` names unapproved hooks and still works
+  when `codex` is missing or hangs; `hub agents` flags the Codex row and a Claude row
+  reads as before. Real Codex through F0's script: a comment in `config.toml` survives.
+  Claude's install tests are unchanged.
+- **Notes:** F0's script is only run here, not edited: H3 may be editing it.
+
+## Phase 3 — Live check and docs
+
+### `[ ]` V1 — Real sessions (human gate)
+- **Depends on:** H1, H2, H3, I1
+- **Files:** this plan's Notes only
+- **Steps:** with the user, on their own Codex: install, approve the hooks, then with
+  one Claude Code and one Codex session in the same repo check joining, a question
+  each way, an edit denied each way, a turn end held once, an idle Codex woken, a
+  second Codex session in the same background process, a subagent, a closed TUI, and
+  a clean uninstall. Note how much hook activity the TUI shows.
+- **Acceptance:** each item recorded as passed, or as a fix or an accepted limit.
+- **Notes:**
+
+### `[ ]` D1 — Documentation
+- **Depends on:** V1
+- **Files:** `docs/codex-adapter.md` (new), `docs/design.md` (survey row, wake shapes,
+  phase 3), `docs/development.md` (MCP tools, protocol rule C1), `README.md`,
+  `AGENTS.md` (table row, commands), `src/adapters/README.md`
+- **Steps:** write with `wiki-doc`. `design.md` calls Codex a sender-side push; it is
+  now the receiver's own server that queues, so senders need no Codex knowledge.
+- **Acceptance:** doc created; `related:` links both ways; `design.md` agrees with it.
+- **Notes:**
+
+---
+
+## Review notes
+
+- **Pass 1, 2026-12-23:** four fresh reviewers, two angles each, 40 findings, about 25
+  distinct. The ones that shaped the design were re-read in the code or probed again
+  before folding in. What changed:
+  - A subagent would have been refused edits to files its own main agent claimed (all
+    four found it; `gate.ts` `gateVerdict` with no session). Now C2: the hub session id
+    is the root thread id, and a subagent borrows that session. No migration needed.
+  - `--no-doorbell` had no way to reach the server. Now `--no-wake` in `args`.
+  - The hook tool couldn't be a `defineTool` tool (it answers `null`, adds the nudge,
+    returns `isError`). Now its own type (C4).
+  - Wake: loops sharing one pid could free each other's slot; a failed command lost
+    the question; an error could end the server; no launcher for macOS and Linux.
+  - Hook calls had lost the hook context's limits (C7).
+  - 0.150.1 dropped: its calls carry no `sessionId`.
+  - Install: hand-added entries, tool filters, double hook files, older apps on one home.
+  - Order: questions that need a TUI moved to F3; files and dependencies corrected.
+- **Pass 2, 2026-12-23:** one fresh reviewer on what the fixes brought in, 7 findings, all
+  folded in: unapproved hooks had no row to flag (now `hub status`, and an accepted
+  limit); C7's deadline started too late and couldn't see a cancel; a subagent could
+  claim under a dead root; taking over a row lost its name, task and flag; a restarted
+  server didn't rejoin; two live processes on one thread had no rule; F2 needs F1.
+  The author re-read the changed parts afterwards; there was no third outside pass.
+- **Verdict:** **ready to start with F0, F1 and F2.** H1 to H3 wait for F0's and F3's
+  answers and get another attack pass if those change them.
+
+## Risk register
+
+- **Codex moves fast.** `mcp_tool` hooks, `config/batchWrite` and `codex queue` can
+  change in any release. Fixtures per version, F0's script to re-check a new one,
+  and levels that drop instead of guessing.
+- **A wake looks like the user speaking** (E10). The text says otherwise, holds no
+  peer words, and is limited to 6 per sender per hour. The agent could still give it
+  more weight than it should; V1 looks at this.
+- **A wake in a session nobody sees** (F3) would spend quota and could wait on an
+  approval forever. H3 can't start until F3 has settled it.
+- **Unapproved hooks fail silently** (E11). Install and `hub status` say so.
+- **An older Codex on the same home loses all its hooks** (E20) if it doesn't know
+  `mcp_tool`. Install can only warn.
+
+## Definition of done
+
+- [ ] V1 passed with the user.
+- [ ] Claude Code's fixtures and expected outputs are unchanged.
+- [ ] Reference doc created (via `wiki-doc`) and `related:`-linked.
+- [ ] `npm run ts-check` and `npm test` green.
