@@ -18,20 +18,22 @@ import {
   type CallToolResult,
   type ClientInfo,
   type RpcResponse,
+  type ToolCall,
   type ToolListing,
 } from './messages';
 
 export interface McpTool {
   listing(): ToolListing;
   /** Raw arguments in; never throws for a bad argument or a refused call. */
-  call(args: unknown): Promise<CallToolResult>;
+  call(args: unknown, call: ToolCall): Promise<CallToolResult>;
 }
 
 export interface McpServerOptions {
   name: string;
   version: string;
   instructions: string;
-  tools: ReadonlyMap<string, McpTool>;
+  /** The tools this client may see and call; null when it did not say who it is. */
+  tools(client: ClientInfo | null): ReadonlyMap<string, McpTool>;
   log: Logger;
   /** The handshake is done; `client` is null when it did not say who it is. */
   onInitialized(client: ClientInfo | null): void;
@@ -54,7 +56,7 @@ const errorText = (e: unknown) => (e instanceof Error ? (e.stack ?? e.message) :
 
 export function createMcpServer(opts: McpServerOptions): McpServer {
   const { log } = opts;
-  const running = new Map<RequestId, { cancelled: boolean }>();
+  const running = new Map<RequestId, AbortController>();
   let client: ClientInfo | null = null;
 
   function initialize(params: unknown): object {
@@ -70,24 +72,24 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
     };
   }
 
-  async function callTool(params: unknown): Promise<object> {
+  async function callTool(params: unknown, signal: AbortSignal): Promise<object> {
     const parsed = CallToolParams.safeParse(params);
     if (!parsed.success) throw new RpcError(RPC_ERROR.INVALID_PARAMS, `Invalid tools/call params: ${parsed.error.message}`);
-    const tool = opts.tools.get(parsed.data.name);
+    const tool = opts.tools(client).get(parsed.data.name);
     if (!tool) throw new RpcError(RPC_ERROR.INVALID_PARAMS, `Unknown tool: ${parsed.data.name}`);
-    return tool.call(parsed.data.arguments ?? {});
+    return tool.call(parsed.data.arguments ?? {}, { meta: parsed.data._meta ?? {}, signal });
   }
 
-  async function answer(method: string, params: unknown): Promise<object> {
+  async function answer(method: string, params: unknown, signal: AbortSignal): Promise<object> {
     switch (method) {
       case 'initialize':
         return initialize(params);
       case 'ping':
         return {};
       case 'tools/list':
-        return { tools: [...opts.tools.values()].map((t) => t.listing()) };
+        return { tools: [...opts.tools(client).values()].map((t) => t.listing()) };
       case 'tools/call':
-        return callTool(params);
+        return callTool(params, signal);
       default:
         throw new RpcError(RPC_ERROR.METHOD_NOT_FOUND, 'Method not found');
     }
@@ -97,8 +99,7 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
   function notified(method: string, params: unknown): void {
     if (method === 'notifications/cancelled') {
       const parsed = CancelledParams.safeParse(params);
-      const request = parsed.success ? running.get(parsed.data.requestId) : undefined;
-      if (request) request.cancelled = true;
+      if (parsed.success) running.get(parsed.data.requestId)?.abort();
       return;
     }
     if (method !== 'notifications/initialized') return;
@@ -110,13 +111,13 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
   }
 
   async function respond(id: RequestId, method: string, params: unknown): Promise<RpcResponse | null> {
-    const request = { cancelled: false };
+    const request = new AbortController();
     running.set(id, request);
     try {
-      const result = await answer(method, params);
-      return request.cancelled ? null : { jsonrpc: '2.0', id, result };
+      const result = await answer(method, params, request.signal);
+      return request.signal.aborted ? null : { jsonrpc: '2.0', id, result };
     } catch (e) {
-      if (request.cancelled) return null;
+      if (request.signal.aborted) return null;
       if (e instanceof RpcError) return { jsonrpc: '2.0', id, error: { code: e.code, message: e.message } };
       log.error('request failed unexpectedly', { method, error: errorText(e) });
       return { jsonrpc: '2.0', id, error: { code: RPC_ERROR.INTERNAL, message: 'Internal error; details are in the hub log (stderr).' } };

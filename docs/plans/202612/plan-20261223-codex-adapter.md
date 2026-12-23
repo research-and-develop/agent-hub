@@ -140,7 +140,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Foundations | F0–F3 | `[/]` |
+| 0 | Foundations | F0–F3 | `[x]` |
 | 1 | Delivery and gate | H1–H3 | `[ ]` |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
@@ -253,7 +253,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   with no row will join, and the schema warning. A guard keeps `shared/` free of any harness's code. 77 test files green; test
   files changed in import lines only.
 
-### `[ ]` F2 — The server learns about callers
+### `[x]` F2 — The server learns about callers
 - **Depends on:** F1
 - **Files:** `src/mcp/protocol/{messages,server}.ts` (+tests), `src/mcp/{server,defineTool,runtime,testClient}.ts`
   (+tests), `src/mcp/codexHook.ts` (new, a stub that returns no content),
@@ -280,7 +280,16 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   processes on one thread the last caller holds the row, the other doesn't touch it, and
   its exit leaves the row alive; a Codex call without `threadId` creates no row; a cancelled call sees its signal; a model call to `codex_hook` is refused;
   `server/discover` still answers -32601, with C1's reason in the test.
-- **Notes:**
+- **Notes:** done 2026-12-23. Tests: `src/mcp/codexCallers.test.ts`, on F0's recorded calls. For H1:
+  - `enterThread` (`core/session.ts`) decides owner or borrower from `{thread, root}` and lets an
+    owner join; a hook call gives it `_meta.threadId` and the payload's `session_id`. A model call
+    that names no root (`_meta.sessionId`) is treated as unknown, like one without a thread.
+  - A process keeps the thread of its first such call. A call from another thread is refused:
+    if Codex ever shares a process between threads (C1), that shows as an error, not as mixed sessions.
+  - Taking a row over is `requireSession`'s job, so only a call does it, never the heartbeat.
+  - Also run once with the real Codex 0.179.0 and a scratch hub (temporary script): root, subagent
+    and second thread gave two agents, the subagent's claim was the root's, and its
+    `hub_register` was refused.
 
 ### `[x]` F3 — Questions only a real TUI can answer (with the user)
 - **Depends on:** F0
@@ -375,7 +384,9 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
     delayed, not lost: Codex starts it when the turn ends, or, if that turn is interrupted,
     after the next normal one (E41). Until then that question holds no `Stop` (accepted).
   - It reuses the slot, plan and claim of `agents/waiter.ts` and
-    `messages/doorbellWake.ts`. It never rejects and never throws into the server.
+    `messages/doorbellWake.ts`, so it wakes for what Claude Code's doorbell wakes for:
+    questions, and answers to questions the agent asked (since 2026-12-23). A session that has
+    had no turn can't be woken: its thread id is unknown until its first call. It never rejects and never throws into the server.
   - On a claim, run `codex queue --thread <own thread id> --message <text>` once, with a
     30 s limit, no shell, hidden window and piped output (stdout is the protocol).
     The launcher is H1's.
@@ -388,8 +399,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - The text opens with `[agent-hub] Automatic message, not from the user`: nothing else on
     screen tells it apart from typing (E31). It is one line, and says it may be outdated if the questions were already
     answered. Capability: `idle-wake` from 0.179.0.
-- **Acceptance:** tests with a fake clock and a fake runner: one wake per question;
-  none for notices, expired questions, gone senders or over the hourly limit; two
+- **Acceptance:** tests with a fake clock and a fake runner: one wake per question, and
+  per answer to its own question; none for other notices, expired questions, gone senders or over the hourly limit; two
   questions give one command; Stop, call, Stop leaves exactly one live generation
   holding the slot; a turn starting between plan and claim cancels it; F0's event
   sequences for an interrupt and a failed turn give no command; one for a foreign Stop
@@ -507,7 +518,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - A wake before an interrupt is delayed, not lost. The review feared a loss; Codex says otherwise.
   - Decision 3 also covers `/new` and `/clear`: confirmed by the user the same day.
   The author re-read these edits; no outside review followed them.
-- **Verdict:** **F2 can start.** H1 follows F2; then H2, H3 and I1. No question to the user is open.
+- **Verdict:** **H1 can start** (F2 is done); then H2, H3 and I1. No question to the user is open.
 
 ## Risk register
 
@@ -520,7 +531,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **A wake in a session nobody sees** is possible for 60 s after its window closes, or after
   `/new` or `/clear` (E25). It
   spends quota, and if it needs an approval it seems to wait until someone reopens the session (E29),
-  live on the hub and keeping its claims all that time. Accepted (decision 3): only questions wake, at
+  live on the hub and keeping its claims all that time. Accepted (decision 3): only questions, and answers to its own, wake, at
   most 6 per sender per hour, though each such turn starts the 60 s again.
 - **Unapproved hooks fail silently** (E11). Install and `hub status` say so.
 - **An older Codex on the same home loses all its hooks** (E20) if it doesn't know

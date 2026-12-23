@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createLogger } from '../../core/log';
-import type { CallToolResult, ClientInfo } from './messages';
+import type { CallToolResult, ClientInfo, ToolCall } from './messages';
 import { createMcpServer, type McpTool } from './server';
 
 const text = (t: string): CallToolResult => ({ content: [{ type: 'text', text: t }] });
@@ -13,20 +13,29 @@ const tool = (name: string, call: McpTool['call']): [string, McpTool] => [
 function setup(onInitialized: (c: ClientInfo | null) => void = () => {}) {
   const logs: string[] = [];
   let finish = () => {};
+  const calls: ToolCall[] = [];
   const server = createMcpServer({
     name: 'hub',
     version: '1',
     instructions: 'be nice',
     log: createLogger('test', { level: 'debug', sink: (l) => logs.push(l) }),
-    tools: new Map([
-      tool('echo', async (args) => text(JSON.stringify(args))),
-      tool('slow', () => new Promise((resolve) => (finish = () => resolve(text('done'))))),
-      tool('broken', () => Promise.reject(new Error('secret: hunter2'))),
-    ]),
+    tools: (client) =>
+      new Map([
+        tool('echo', async (args, call) => {
+          calls.push(call);
+          return text(JSON.stringify(args));
+        }),
+        tool('slow', (_args, call) => {
+          calls.push(call);
+          return new Promise((resolve) => (finish = () => resolve(text('done'))));
+        }),
+        tool('broken', () => Promise.reject(new Error('secret: hunter2'))),
+        ...(client?.name === 'special' ? [tool('extra', async () => text('for you'))] : []),
+      ]),
     onInitialized,
   });
   const request = (method: string, params?: unknown, id: string | number = 1) => server.handle({ jsonrpc: '2.0', id, method, params });
-  return { server, request, logs, finish: () => finish() };
+  return { server, request, logs, calls, finish: () => finish() };
 }
 
 describe('handshake', () => {
@@ -64,7 +73,9 @@ describe('handshake', () => {
     expect(await request('ping')).toMatchObject({ result: {} });
   });
 
-  it('refuses server/discover, so a client of revision 2026-07-28 falls back to initialize', async () => {
+  // Not only a missing feature: a Codex that gets 2026-07-28 runs several sessions through ONE server process
+  // (Codex plan, C1 and E4), and the hub's "one process, one session" would break without a word.
+  it('refuses server/discover, so a client of revision 2026-07-28 falls back to initialize and keeps one process per session', async () => {
     expect(await setup().request('server/discover', { _meta: {} })).toMatchObject({ error: { code: -32601 } });
   });
 });
@@ -74,6 +85,29 @@ describe('tools', () => {
     const { request } = setup();
     expect(await request('tools/call', { name: 'echo', arguments: { a: 1 }, _meta: { progressToken: 1 } })).toMatchObject({ result: text('{"a":1}') });
     expect(await request('tools/call', { name: 'echo' })).toMatchObject({ result: text('{}') });
+  });
+
+  const THREAD = '01a2a3cc-b807-7d51-89cb-e19a09818181';
+  const ROOT = '01a2a3cc-b654-7181-b700-127426728eaa';
+  it.each([
+    ['all three', { threadId: THREAD, sessionId: ROOT, callId: 'x3', progressToken: 1 }, { threadId: THREAD, sessionId: ROOT, callId: 'x3' }],
+    ['a field that is no thread id', { threadId: 'nonsense', sessionId: ROOT, callId: 7 }, { sessionId: ROOT }],
+    ['not an object', 'nonsense', {}],
+    ['none', undefined, {}],
+  ])('hands a tool what _meta says about the caller: %s', async (_name, _meta, meta) => {
+    const { request, calls } = setup();
+    expect(await request('tools/call', { name: 'echo', arguments: {}, _meta })).toMatchObject({ result: text('{}') });
+    expect(JSON.parse(JSON.stringify(calls[0]?.meta))).toEqual(meta);
+  });
+
+  it('the list and the calls depend on the client', async () => {
+    const { request } = setup();
+    const names = async () => ((await request('tools/list')) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    expect(await names()).not.toContain('extra');
+    expect(await request('tools/call', { name: 'extra' })).toMatchObject({ error: { code: -32602 } });
+    await request('initialize', { clientInfo: { name: 'special', version: '1' } });
+    expect(await names()).toContain('extra');
+    expect(await request('tools/call', { name: 'extra' })).toMatchObject({ result: text('for you') });
   });
 
   it.each([
@@ -102,12 +136,14 @@ describe('tools', () => {
   });
 
   it('a cancelled call gets no response; cancelling anything else does nothing', async () => {
-    const { server, request, finish } = setup();
+    const { server, request, finish, calls } = setup();
     const cancel = (requestId: unknown) => server.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } });
     const slow = request('tools/call', { name: 'slow' }, 7);
     await cancel('7');
     await cancel({});
+    expect(calls[0]?.signal.aborted).toBe(false);
     await cancel(7);
+    expect(calls[0]?.signal.aborted).toBe(true);
     finish();
     expect(await slow).toBeNull();
     expect(await request('ping', undefined, 7)).toMatchObject({ id: 7, result: {} });

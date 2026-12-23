@@ -16,7 +16,7 @@ export function parseVersion(v: string): Version | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-const atLeast = (v: Version, min: Version): boolean => {
+export const atLeast = (v: Version, min: Version): boolean => {
   for (let i = 0; i < 3; i++) if (v[i] !== min[i]) return (v[i] ?? 0) > (min[i] ?? 0);
   return true;
 };

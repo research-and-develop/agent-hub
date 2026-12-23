@@ -49,7 +49,14 @@ export interface SessionState {
   harness: SessionHarness | null;
   /** The row holds `harness.pid`. False while another live server holds that pid. */
   linked: boolean;
+  /** The harness names the calling thread on every call (Codex): nothing joins before a call says whose this process is. */
+  threaded: boolean;
+  /** With `threaded`: the thread this process serves, and the root thread whose session it is. Fixed by the first call that says so. */
+  thread: { id: SessionId; root: SessionId } | null;
 }
+
+/** A subagent's process: it acts as the root thread's session, and never owns, renames, revives or ends it. */
+export const borrowsSession = (s: SessionState): boolean => s.thread !== null && s.thread.id !== s.thread.root;
 
 /**
  * How a session joins without `hub_register` (`session.ts`):
@@ -162,7 +169,7 @@ export function createHubContext(opts: {
     env: opts.env,
     git: opts.git ?? createGitPort(opts.cwd),
     autoRegister,
-    session: { id: null, clientKind: null, harness: null, linked: false },
+    session: { id: null, clientKind: null, harness: null, linked: false, threaded: false, thread: null },
     now: opts.now ?? nowMs,
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,

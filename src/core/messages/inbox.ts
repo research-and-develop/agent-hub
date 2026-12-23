@@ -9,10 +9,11 @@
  *
  * What it lists counts as shown in this turn (`markShown`): often the subject
  * line is the whole answer, and waking the agent for it later would cost a
- * turn for nothing. A question still holds the turn end once.
+ * turn for nothing. A question still holds the turn end once. A subagent's
+ * look doesn't count: its main agent hasn't seen the list.
  */
 import { sweepDeadSessions } from '../agents/liveness';
-import type { HubContext } from '../context';
+import { borrowsSession, type HubContext } from '../context';
 import { ago, plural } from '../format';
 import type { SessionId } from '../schemas';
 import { requireSession } from '../session';
@@ -57,7 +58,7 @@ export function readInbox(ctx: HubContext): InboxDigest {
   markRead(db, me.session_id, closedUnread, now);
 
   const messages = views.filter(showable).sort((a, b) => Number(b.waitingOnYou) - Number(a.waitingOnYou));
-  markShown(db, me.session_id, rows.map((r) => r.id));
+  if (!borrowsSession(ctx.session)) markShown(db, me.session_id, rows.map((r) => r.id));
   const mine = openQuestionsFrom(db, me.session_id);
   const mineViews = buildViews(ctx, mine, me.session_id);
   return {

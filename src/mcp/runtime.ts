@@ -9,7 +9,7 @@
  * most once an hour per hub, whichever server gets there first.
  */
 import { heartbeat } from '../core/agents/heartbeat';
-import { HEARTBEAT_INTERVAL_MS, endSession } from '../core/agents/liveness';
+import { HEARTBEAT_INTERVAL_MS, endOwnSession } from '../core/agents/liveness';
 import { pruneOld } from '../core/agents/prune';
 import type { HubContext } from '../core/context';
 import { retentionFromEnv } from '../core/retention';
@@ -43,10 +43,9 @@ export function startSessionRuntime(ctx: HubContext, intervalMs = HEARTBEAT_INTE
   return {
     stop() {
       clearInterval(timer);
-      const id = ctx.session.id;
-      if (!id) return;
+      if (!ctx.session.id) return;
       try {
-        endSession(ctx.db(), id, ctx.now());
+        endOwnSession(ctx);
       } catch (e) {
         ctx.log.warn('could not end session on exit', { error: e instanceof Error ? e.message : String(e) });
       }

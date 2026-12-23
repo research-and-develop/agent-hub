@@ -14,7 +14,7 @@ export interface TestClient {
   /** Any request: the raw response, or null when the server stays silent. */
   request(method: string, params?: unknown): Promise<RpcResponse | null>;
   listTools(): Promise<ToolListing[]>;
-  callTool(name: string, args?: Record<string, unknown>): Promise<CallToolResult>;
+  callTool(name: string, args?: Record<string, unknown>, meta?: Record<string, unknown>): Promise<CallToolResult>;
 }
 
 export async function connectTestClient(ctx: HubContext, clientInfo = { name: 'test', version: '0' }): Promise<TestClient> {
@@ -37,6 +37,6 @@ export async function connectTestClient(ctx: HubContext, clientInfo = { name: 't
     instructions: hello.instructions,
     request,
     listTools: async () => (await result<{ tools: ToolListing[] }>('tools/list')).tools,
-    callTool: (name, args) => result<CallToolResult>('tools/call', { name, arguments: args }),
+    callTool: (name, args, meta) => result<CallToolResult>('tools/call', { name, arguments: args, ...(meta ? { _meta: meta } : {}) }),
   };
 }

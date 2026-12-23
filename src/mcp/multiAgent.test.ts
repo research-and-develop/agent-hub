@@ -16,7 +16,8 @@ afterEach(() => {
 });
 
 async function connect(ctx: HubContext, clientName: string) {
-  const client = await connectTestClient(ctx, { name: clientName, version: '1.0.0' });
+  // An older Codex joins like any client; how a newer one does is in codexCallers.test.ts.
+  const client = await connectTestClient(ctx, { name: clientName, version: '0.150.1' });
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await client.callTool(name, args);
     const texts = result.content.map((c) => c.text);

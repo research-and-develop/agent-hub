@@ -7,6 +7,7 @@
  * that speaks both tries that first and, on any error it does not know, falls
  * back to `initialize`; our METHOD_NOT_FOUND is that error.
  */
+import { SessionId } from '../../core/schemas';
 import { z } from '../../core/z';
 
 /** Newest first. A client asking for another version is offered the newest. */
@@ -35,8 +36,22 @@ export const InitializeParams = z.object({
   clientInfo: ClientInfo.optional().catch(undefined),
 });
 
-/** `arguments` may be left out for a tool that takes none. */
-export const CallToolParams = z.object({ name: z.string(), arguments: z.unknown() });
+/** What Codex says about a call: the thread that makes it, that thread's root session, and, for a model's call only, its id. */
+export const CallMeta = z.object({
+  threadId: SessionId.optional().catch(undefined),
+  sessionId: SessionId.optional().catch(undefined),
+  callId: z.string().optional().catch(undefined),
+});
+export type CallMeta = z.output<typeof CallMeta>;
+
+/** `arguments` may be left out for a tool that takes none. An unreadable `_meta` is dropped, never a failed call. */
+export const CallToolParams = z.object({ name: z.string(), arguments: z.unknown(), _meta: CallMeta.optional().catch(undefined) });
+
+/** What a tool gets besides its arguments. `signal` aborts when the client cancels the call. */
+export interface ToolCall {
+  meta: CallMeta;
+  signal: AbortSignal;
+}
 
 export const CancelledParams = z.object({ requestId: RequestId });
 
@@ -50,6 +65,7 @@ export interface ToolListing {
   title: string;
   description: string;
   inputSchema: z.JsonSchema;
+  _meta?: Record<string, unknown>;
 }
 
 export type RpcResponse =

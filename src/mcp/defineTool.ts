@@ -20,6 +20,7 @@
 import type { HubContext } from '../core/context';
 import { isHubError } from '../core/errors';
 import { unreadNudge } from '../core/messages/inbox';
+import { enterThread, type CallerThread } from '../core/session';
 import { z } from '../core/z';
 import type { CallToolResult, ToolListing } from './protocol/messages';
 
@@ -39,8 +40,8 @@ export interface ToolSpec<S extends z.ObjectSchema> {
 export interface HubTool {
   readonly name: string;
   readonly input: z.ObjectSchema;
-  /** Run it with RAW args: parses them first. */
-  call(rawArgs: unknown, ctx: HubContext): Promise<CallToolResult>;
+  /** Run it with RAW args: parses them first. `caller`: the thread that calls, for a harness that says so (Codex). */
+  call(rawArgs: unknown, ctx: HubContext, caller?: CallerThread | null): Promise<CallToolResult>;
   /** What `tools/list` shows for it. */
   listing(): ToolListing;
 }
@@ -62,8 +63,9 @@ function withNudge(result: CallToolResult, ctx: HubContext): CallToolResult {
   }
 }
 
-async function execute<S extends z.ObjectSchema>(spec: ToolSpec<S>, args: z.output<S>, ctx: HubContext): Promise<CallToolResult> {
+async function execute<S extends z.ObjectSchema>(spec: ToolSpec<S>, args: z.output<S>, ctx: HubContext, caller: CallerThread | null): Promise<CallToolResult> {
   try {
+    enterThread(ctx, caller);
     const value = await spec.run(args, ctx);
     const result = textResult(JSON.stringify(value ?? null, null, 2));
     return spec.nudge === false ? result : withNudge(result, ctx);
@@ -82,12 +84,12 @@ export function defineTool<S extends z.ObjectSchema>(spec: ToolSpec<S>): HubTool
   return {
     name: spec.name,
     input: spec.input,
-    async call(rawArgs, ctx) {
+    async call(rawArgs, ctx, caller = null) {
       const parsed = spec.input.safeParse(rawArgs);
       if (!parsed.success) {
         return textResult(`INVALID_INPUT: ${parsed.error.message}`, true);
       }
-      return execute(spec, parsed.data, ctx);
+      return execute(spec, parsed.data, ctx, caller);
     },
     listing: () => ({
       name: spec.name,

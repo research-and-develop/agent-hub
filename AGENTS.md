@@ -56,7 +56,8 @@ src/core/      harness-agnostic domain, fully unit-tested:
 src/mcp/       MCP server: defineTool() + one file per tool in tools/, protocol/ (JSON-RPC over
                stdio, tools only), runtime (heartbeat timer)
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
-src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/); see its README
+src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/), codex/ (being
+               built), shared/; see its README
 src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
                (the doorbell alone exits 2 with its wake text on stderr)
 src/guards/    repo-wide rules as tests (this repo has no linter)
@@ -95,7 +96,8 @@ real errors.
   tools/commands. Guard: `datatypes.test.ts`.
 - **Every tool goes through `defineTool`** and is listed in `tools/index.ts`.
   It turns `HubError` into `CODE: message` and never echoes an unexpected
-  error's raw text to the client.
+  error's raw text to the client. One exception: `codex_hook`
+  (`src/mcp/codexHook.ts`), which Codex's hooks call and no agent sees.
 - **Inside `withImmediateTx`, a refusal after a write must THROW.** The
   callback's return commits; only a throw rolls back. Prefer checking first
   and writing after the last refusal (`claimTarget` does).

@@ -1,9 +1,13 @@
+import { namesItsCallers } from '../adapters/codex/capabilities';
+import { modelCaller } from '../adapters/codex/caller';
 import { sessionHarness } from '../adapters/harness';
 import { kindFromClientName } from '../core/agents/clientKind';
 import type { AutoRegister, HubContext } from '../core/context';
 import { startSession } from '../core/session';
 import { HUB_VERSION } from '../core/version';
-import { createMcpServer, type McpServer } from './protocol/server';
+import { CODEX_HOOK, codexHook } from './codexHook';
+import type { ClientInfo } from './protocol/messages';
+import { createMcpServer, type McpServer, type McpTool } from './protocol/server';
 import { TOOLS } from './tools';
 import { TOOL } from '../core/toolNames';
 
@@ -32,18 +36,28 @@ export function serverInstructions(auto: AutoRegister): string {
   ].join(' ');
 }
 
+/** A Codex that says on every call which thread makes it, and can run its hooks through us. */
+const isHookedCodex = (client: ClientInfo | null): boolean =>
+  kindFromClientName(client?.name) === 'codex' && namesItsCallers(client?.version);
+
 export function createHubServer(ctx: HubContext): McpServer {
+  const tools = new Map<string, McpTool>(
+    TOOLS.map((tool) => [tool.name, { listing: tool.listing, call: (args, { meta }) => tool.call(args, ctx, modelCaller(meta)) }]),
+  );
+  const withHook = new Map([...tools, [CODEX_HOOK, codexHook] as const]);
   return createMcpServer({
     name: 'agent-hub',
     version: HUB_VERSION,
     instructions: serverInstructions(ctx.autoRegister),
     log: ctx.log,
-    tools: new Map(TOOLS.map((tool) => [tool.name, { listing: tool.listing, call: (args: unknown) => tool.call(args, ctx) }])),
+    tools: (client) => (isHookedCodex(client) ? withHook : tools),
     onInitialized(client) {
       ctx.session.clientKind = kindFromClientName(client?.name);
       ctx.session.harness = sessionHarness(ctx.session.clientKind, client?.version, ctx);
       ctx.log.debug('mcp client initialized', { kind: ctx.session.clientKind, harness: ctx.session.harness });
-      startSession(ctx);
+      // A subagent's server looks the same at this moment: the first call says whose it is.
+      if (isHookedCodex(client)) ctx.session.threaded = true;
+      else startSession(ctx);
     },
   });
 }

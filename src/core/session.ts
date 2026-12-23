@@ -7,23 +7,31 @@
  *   heartbeat) → revived under the same name and task (a default name may
  *   change if a live agent took it meanwhile). Its claims stayed released:
  *   another agent may have taken them meanwhile.
+ * - A thread's session (Codex, `enterThread`): the row has the thread's id. The
+ *   thread's own process takes it over from whichever process holds it, dead or
+ *   alive, keeping its name and task; a subagent's process only borrows it while
+ *   it looks live.
  * - Not registered → join by `ctx.autoRegister` (AGENT_HUB_NAME, or a default
  *   name in the MCP server), otherwise NOT_REGISTERED telling the agent what
  *   to do.
  */
 import { linkHarness } from './agents/harness';
 import { AUTO_TASK, registerSession, type RegisterResult } from './agents/register';
+import { looksLive } from './agents/liveness';
 import { getAgent } from './agents/queries';
-import type { HubContext } from './context';
+import { borrowsSession, type HubContext } from './context';
 import type { AgentRow } from './db/rows';
 import { HubError } from './errors';
+import type { SessionId } from './schemas';
 import { TOOL } from './toolNames';
 
 export function requireSession(ctx: HubContext): AgentRow {
-  const id = ctx.session.id;
+  if (borrowsSession(ctx.session)) return mainAgent(ctx);
+  const id = ctx.session.id ?? ctx.session.thread?.root;
   if (id) {
     const row = getAgent(ctx.db(), id);
-    if (row && row.ended_at === null) return row;
+    if (row && row.ended_at === null && (!ctx.session.threaded || row.pid === ctx.pid)) return row;
+    if (row && ctx.session.threaded) return takeOver(ctx, row);
     if (row) {
       ctx.log.warn('own session was ended by a sweep; reviving it', { name: row.name });
       const name = row.name_auto ? ({ kind: 'auto', prefer: row.name } as const) : ({ kind: 'explicit', name: row.name } as const);
@@ -37,6 +45,55 @@ export function requireSession(ctx: HubContext): AgentRow {
     'NOT_REGISTERED',
     `Call ${TOOL.register} first, with your name (your session name, e.g. "public-api") and a one-line task.`,
   );
+}
+
+/** The session a subagent acts as: its root thread's, while that looks live by the sweep's own rule. */
+function mainAgent(ctx: HubContext): AgentRow {
+  const root = ctx.session.thread?.root;
+  const row = root ? getAgent(ctx.db(), root) : null;
+  if (row && looksLive(row, ctx.now(), ctx.isPidAlive)) return row;
+  throw new HubError(
+    'NOT_REGISTERED',
+    `You are a subagent, and on the hub you act as your main agent, which isn't registered. It joins with its own next hub call (any hub tool); until then hub tools that need a session don't work here.`,
+    { why: 'no-main-agent' },
+  );
+}
+
+/** This thread's row, held by an older process of the same thread (or ended): this process holds it from now on. */
+function takeOver(ctx: HubContext, row: AgentRow): AgentRow {
+  ctx.log.info('taking over the session of this thread', { name: row.name, from: row.pid, ended: row.ended_at !== null });
+  return registerSession(ctx, { name: { kind: 'keep', name: row.name, auto: row.name_auto === true }, task: row.task, kind: row.kind }).agent;
+}
+
+/** The thread a call comes from, and the root thread of its session: the same one, unless a subagent calls. */
+export interface CallerThread {
+  thread: SessionId;
+  root: SessionId;
+}
+
+/**
+ * Before a tool runs, for a harness that names the calling thread: learn whose
+ * process this is, and let the thread's own process join or take its session
+ * over, so other agents see it from its first call. Failing to join is logged
+ * only: a tool that needs the session tries again and reports it. One process
+ * serves one thread; a call from another one is refused, never mixed in.
+ */
+export function enterThread(ctx: HubContext, caller: CallerThread | null): void {
+  const s = ctx.session;
+  if (!s.threaded) return;
+  if (caller && s.thread && s.thread.id !== caller.thread) {
+    throw new HubError('INVALID_INPUT', 'This agent-hub server already serves another thread. Restart Codex, so that this thread gets a server of its own.', { why: 'other-thread' });
+  }
+  if (caller && !s.thread) {
+    s.thread = { id: caller.thread, root: caller.root };
+    if (borrowsSession(s)) s.id = caller.root;
+  }
+  if (!s.thread || borrowsSession(s)) return;
+  try {
+    requireSession(ctx);
+  } catch (e) {
+    ctx.log.debug('this thread did not join; a tool that needs its session tries again', { error: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 /** Join without `hub_register`, by the context's policy; null when it says not to. */

@@ -16,7 +16,7 @@
  * its session.
  */
 import { HubError } from '../errors';
-import type { HubContext } from '../context';
+import { borrowsSession, type HubContext } from '../context';
 import { withImmediateTx } from '../db/tx';
 import { AgentKind, TaskSummary, newSessionId, type AgentName, type RegisterInput } from '../schemas';
 import type { AgentRow } from '../db/rows';
@@ -39,7 +39,9 @@ export interface RegisterResult {
 export type NameRequest =
   | { kind: 'explicit'; name: AgentName }
   /** A default name; `prefer` (a revive's own name) when no live agent holds it. */
-  | { kind: 'auto'; prefer?: AgentName };
+  | { kind: 'auto'; prefer?: AgentName }
+  /** A thread's own name and whether it was a default one; if a live agent took it meanwhile, a new default name. */
+  | { kind: 'keep'; name: AgentName; auto: boolean };
 
 export interface RegisterRequest {
   name: NameRequest;
@@ -63,18 +65,29 @@ function harnessHeld(holder: AgentRow | null): HubError {
   );
 }
 
+/** Codex names the thread on every call; without that a subagent would become an agent of its own. */
+function refuseUnknownThread(ctx: HubContext): void {
+  const s = ctx.session;
+  if (borrowsSession(s)) {
+    throw new HubError('INVALID_INPUT', 'You are a subagent: on the hub you act as your main agent, under its name. Only the main agent can register or rename itself.', { why: 'subagent' });
+  }
+  if (s.threaded && !s.thread) {
+    throw new HubError('NOT_REGISTERED', "Codex did not say which thread this call comes from, so the hub can't tell which agent you are. Nothing you can pass changes that: carry on without the hub, and tell the user.", { why: 'no-thread' });
+  }
+}
+
 /** `hub_register`: an explicit name. */
 export function registerAgent(ctx: HubContext, input: RegisterInput): RegisterResult {
   return registerSession(ctx, { name: { kind: 'explicit', name: input.name }, task: input.task, kind: input.kind });
 }
 
 export function registerSession(ctx: HubContext, input: RegisterRequest): RegisterResult {
+  refuseUnknownThread(ctx);
   const db = ctx.db();
   sweepDeadSessions(ctx);
   const now = ctx.now();
   const git = ctx.git.context();
   const kind = input.kind ?? ctx.session.clientKind ?? AgentKind.parse('other');
-  const auto = input.name.kind === 'auto';
   const fields = {
     kind,
     task: input.task,
@@ -86,29 +99,31 @@ export function registerSession(ctx: HubContext, input: RegisterRequest): Regist
     harnessVersion: ctx.session.harness?.version ?? null,
     // Fixed at registration: claims copy it from this row, not from a later cwd.
     project: ctx.project(),
-    nameAuto: auto ? 1 : 0,
     now,
   };
   // Reads the filesystem (the repo folder's real name): before the write lock.
-  const stem = auto ? defaultNameStem(fields.project, ctx.cwd) : '';
+  const stem = input.name.kind !== 'explicit' ? defaultNameStem(fields.project, ctx.cwd) : '';
 
   return withImmediateTx(db, () => {
-    const mine = ctx.session.id ? getAgent(db, ctx.session.id) : null;
+    // A thread's session has the thread's id, so a resumed thread finds its own row.
+    const known = ctx.session.id ?? ctx.session.thread?.root ?? null;
+    const mine = known ? getAgent(db, known) : null;
     const req = input.name;
     const heldBy = (name: AgentName) => {
       const holder = findLiveByName(db, name);
       return holder && holder.session_id !== mine?.session_id ? holder : null;
     };
     let name: AgentName;
+    let auto = req.kind === 'auto';
     if (req.kind === 'explicit') {
       const holder = heldBy(req.name);
       if (holder) throw nameTaken(holder, now);
       name = req.name;
     } else {
-      name =
-        req.prefer && !heldBy(req.prefer)
-          ? req.prefer
-          : chooseDefaultName(db, { stem, now, self: mine?.session_id ?? null, harness: ctx.session.harness });
+      const own = req.kind === 'keep' ? req.name : req.prefer;
+      const free = own !== undefined && !heldBy(own);
+      name = free ? own : chooseDefaultName(db, { stem, now, self: mine?.session_id ?? null, harness: ctx.session.harness });
+      if (req.kind === 'keep') auto = free ? req.auto : true;
     }
     // After the last name refusal: this may end a gone server's session (a write).
     const take = takeHarnessPid(ctx, db, mine?.session_id ?? null, now);
@@ -118,21 +133,21 @@ export function registerSession(ctx: HubContext, input: RegisterRequest): Regist
 
     let id = mine?.session_id;
     if (mine) {
-      // Same process: rename / re-describe, and revive if a sweep ended it.
+      // Same session: rename / re-describe, revive if it ended, and hold it from this process on.
       db.prepare(
         `UPDATE agents SET name = :name, kind = :kind, task = :task, worktree = :worktree, branch = :branch,
            head_sha = :head, pid = :pid, heartbeat_at = :now, ended_at = NULL, harness = coalesce(:harness, harness),
            harness_pid = :harnessPid, harness_version = coalesce(:harnessVersion, harness_version), project = :project,
            name_auto = :nameAuto
          WHERE session_id = :id`,
-      ).run({ ...fields, name, harnessPid: take.pid, id: mine.session_id });
+      ).run({ ...fields, name, nameAuto: auto ? 1 : 0, harnessPid: take.pid, id: mine.session_id });
     } else {
-      id = newSessionId();
+      id = ctx.session.thread?.root ?? newSessionId();
       db.prepare(
         `INSERT INTO agents (session_id, name, kind, pid, worktree, branch, head_sha, task, started_at, heartbeat_at,
            harness, harness_pid, harness_version, project, name_auto)
          VALUES (:id, :name, :kind, :pid, :worktree, :branch, :head, :task, :now, :now, :harness, :harnessPid, :harnessVersion, :project, :nameAuto)`,
-      ).run({ ...fields, name, harnessPid: take.pid, id });
+      ).run({ ...fields, name, nameAuto: auto ? 1 : 0, harnessPid: take.pid, id });
     }
     if (!id) throw new HubError('INTERNAL', 'register produced no session id');
 

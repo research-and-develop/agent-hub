@@ -25,6 +25,16 @@ export function endSession(db: DatabaseSync, id: SessionId, now: EpochMs): void 
   db.prepare('UPDATE claims SET released_at = :now WHERE session_id = :id AND released_at IS NULL').run({ id, now });
 }
 
+/** End this process's session on exit, unless another process has taken it over since (or it was only borrowed). */
+export function endOwnSession(ctx: HubContext): void {
+  const id = ctx.session.id;
+  if (!id) return;
+  const db = ctx.db();
+  withImmediateTx(db, () => {
+    if (db.prepare('SELECT 1 FROM agents WHERE session_id = ? AND pid = ?').get(id, ctx.pid)) endSession(db, id, ctx.now());
+  });
+}
+
 const LiveProbe = z.object({ session_id: SessionId, pid: Pid, heartbeat_at: EpochMs });
 
 /**
@@ -40,13 +50,13 @@ export function looksLive(
   return a.ended_at === null && now - a.heartbeat_at <= STALE_AFTER_MS && isPidAlive(a.pid);
 }
 
-/** Mark dead sessions ended. Returns the ids it ended. Never ends this process's own session. */
+/** Mark dead sessions ended. Returns the ids it ended. Never ends this process's own session: the one it acts as AND whose row holds its pid. */
 export function sweepDeadSessions(ctx: HubContext): SessionId[] {
   const db = ctx.db();
   const now = ctx.now();
   const live = decodeRows(LiveProbe, db.prepare('SELECT session_id, pid, heartbeat_at FROM agents WHERE ended_at IS NULL').all(), 'agents');
   const dead = live.filter(
-    (a) => a.session_id !== ctx.session.id && (now - a.heartbeat_at > STALE_AFTER_MS || !ctx.isPidAlive(a.pid)),
+    (a) => !(a.session_id === ctx.session.id && a.pid === ctx.pid) && (now - a.heartbeat_at > STALE_AFTER_MS || !ctx.isPidAlive(a.pid)),
   );
   if (dead.length === 0) return [];
   withImmediateTx(db, () => {
