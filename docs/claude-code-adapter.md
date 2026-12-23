@@ -258,12 +258,12 @@ harnesses and for use by hand. It never takes the slot.
   `--no-doorbell` adds the rule or the doorbell again.
 - **A hand-written `mcp__agent-hub` rule** can't be told from ours, so uninstall
   removes it.
-- **After upgrading the hub:** rebuild, then run any `hub` command (e.g.
-  `node dist/hub.js status`) to migrate the DB. Hooks never migrate, so until
-  then every hook, the edit gate included, does nothing. Then re-run
-  `hub install claude`; it adds hooks a newer version brings, such as the
-  doorbell. Restart running Claude Code sessions, so their MCP servers run the
-  new build too.
+- **After upgrading the hub:** run `npm run update:live` in agent-hub. It
+  builds, migrates the DB and re-installs, which adds hooks a newer version
+  brings. Hooks never migrate, so between a build that changes the schema and
+  the migration every hook, the edit gate included, does nothing. Then restart
+  the sessions `hub status` lists: their MCP servers still run the old build.
+  See [Updating the live hub](development.md#updating-the-live-hub).
 - **The doorbell lasts about 24 hours** after the agent goes idle. Claude Code
   enforces `timeout` on these hooks (`timeout: 30` killed one at 30 s) and
   documents no maximum. With the 24 h timeout set, a hook that waited 62 minutes

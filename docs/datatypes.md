@@ -38,6 +38,7 @@ it gets one wrong.
 | `InstallScope` | enum | | `user` (default; all projects) · `local` (this checkout, not committed) · `project` (committed); `hub install <agent> --scope` |
 | `ListScope` | enum | | `all` (default; this project's agents in full, every other project's one line each) · `project` (this project only) |
 | `HarnessVersion` | string | trimmed | the MCP client's `clientInfo.version`, one line, ≤ 64 chars; adapters compare it, unreadable = unverified |
+| `ServerBuild` | string | | a build of the MCP server: the first 12 hex digits of its file's SHA-256 (`core/build.ts`); compared for equality only; `agents.server_build` |
 | `PromptId` | string | trimmed | the harness's id for one turn (Claude Code's `prompt_id`), one line, ≤ 128 chars; opaque; `agents.turn_id`, `stop_held_turn` |
 | `Pid` | integer | | positive; liveness also needs a heartbeat (Windows reuses pids) |
 | `SessionId` `MessageId` `ThreadId` `ClaimId` | UUID, any case | lowercase UUID | mutually incompatible brands; minted by `newXxxId()` |

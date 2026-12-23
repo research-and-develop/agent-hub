@@ -42,15 +42,34 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   maps the cursors in the same transaction. Guard: `no-vacuum.test.ts`.
 - A migration must leave a still-running older MCP server working: new
   columns are nullable with no default (see `migration002.test.ts`,
-  `migration003.test.ts` and `migration004.test.ts`, which replay frozen statements of the previous
+  `migration003.test.ts` to `migration005.test.ts`, which replay frozen statements of the previous
   version on the new one).
 - The file serves every project on the machine, so one migration reaches all of
   them. Delete old rows only through `pruneOld`, and call that only from the
   MCP server's heartbeat timer. Guard: `no-prune-outside-runtime.test.ts`.
-- After a schema change, hooks do nothing until the DB is migrated: run any
-  `hub` command (`node dist/hub.js status`), then restart the agent sessions
-  so their MCP servers run the new build. Users get the same steps in
-  [`claude-code-adapter.md`](claude-code-adapter.md#gotchas).
+- After a schema change, hooks do nothing until the DB is migrated:
+  `npm run update:live` does it (see [Updating the live hub](#updating-the-live-hub)).
+
+## Updating the live hub
+
+`dist/` is live: the installed hooks and MCP server run from it, so a build
+reaches every open agent session on the machine. No uninstall is needed.
+
+- **`npm run update:live`** does all of it and stops at the first failure: type
+  check, build, `hub status` (migrates the DB and names the sessions to
+  restart), `hub install claude` (adds hooks a new version brings). It installs
+  with the defaults; pass opt-outs or a scope along, since they aren't
+  remembered: `npm run update:live -- --no-doorbell`. It doesn't run the tests.
+- **`npm run build` alone** is enough when only hook or CLI code changed. It
+  compiles in memory and then renames the new files over the old ones
+  (`scripts/replaceFiles.ts`), so a failed build leaves the working files live
+  and a hook never finds one missing.
+- **Which sessions to restart:** an MCP server keeps the code it started with.
+  Each records a hash of its `dist/mcp.js` (`agents.server_build`,
+  `src/core/build.ts`), and `hub status` lists the live sessions whose hash
+  isn't that of the `mcp.js` beside it. A change to hooks or the CLI only
+  leaves that hash alone. A doorbell already waiting keeps its old code until
+  the session's next turn.
 
 ## MCP tools
 

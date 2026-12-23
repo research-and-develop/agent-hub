@@ -6,6 +6,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { HubError } from '../../core/errors';
+import type { ServerBuild } from '../../core/schemas';
 import { testHubContext } from '../../core/testContext';
 import type { CliCommand } from '../command';
 import { makeInstall, makeUninstall } from '../commands/install';
@@ -24,7 +25,7 @@ export const DIST = path.join('D:', 'tools', 'agent-hub', 'dist');
 export const STATE = path.join('C:', 'Users', 'me', '.claude.json');
 
 export function fakeDeps(
-  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; ignored?: boolean; version?: RunResult; gone?: string[] } = {},
+  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; ignored?: boolean; version?: RunResult; gone?: string[]; build?: ServerBuild } = {},
 ) {
   const files = new Map<string, { text: string; mtimeMs: number }>();
   let tick = 1;
@@ -52,6 +53,7 @@ export function fakeDeps(
     exists: (f) => !(opts.gone ?? []).includes(f),
     node: opts.node ?? NODE,
     distDir: DIST,
+    installedBuild: () => opts.build ?? null,
     configDir: CONFIG,
     stateFile: STATE,
   };

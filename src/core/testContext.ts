@@ -13,7 +13,7 @@ import { notAGitRepo, type GitDirFinder } from './gitDirs';
 import type { GitPort } from './git';
 import { createLogger } from './log';
 import type { ProjectFinder } from './project';
-import { BranchName, EpochMs, GitSha, ProjectId } from './schemas';
+import { BranchName, EpochMs, GitSha, ProjectId, type ServerBuild } from './schemas';
 
 export const TEST_HEAD = GitSha.parse('c69f3824'.padEnd(40, '0'));
 /** The worktree `fakeGit` reports, and the project every test agent is in unless a test says otherwise. */
@@ -64,6 +64,8 @@ export interface TestContextOptions {
   project?: string | null;
   /** Join under a default name when unregistered, as the MCP server does. Default false. */
   defaultNames?: boolean;
+  /** The MCP server build this agent runs. Default: unknown. */
+  serverBuild?: ServerBuild;
 }
 
 /** How often a context asked each port: hook paths must stay at zero git. */
@@ -123,6 +125,7 @@ export function testHubContext(opts: TestContextOptions = {}): HubContext & { lo
       return findProject(cwd, env);
     },
     ...(opts.defaultNames ? { defaultNames: true } : {}),
+    ...(opts.serverBuild ? { serverBuild: opts.serverBuild } : {}),
   });
   return Object.assign(ctx, { logs, calls });
 }

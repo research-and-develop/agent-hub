@@ -26,6 +26,7 @@ import {
   MessageSeq,
   Pid,
   ProjectId,
+  ServerBuild,
   SessionId,
   SqliteBool,
   TaskSummary,
@@ -55,6 +56,8 @@ export const AgentRow = z.object({
   project: ProjectId.nullable(),
   /** true = a default name the hub chose; NULL and 0 are both an explicit name. */
   name_auto: SqliteBool.nullable(),
+  // 005: the build of the MCP server that holds this session; NULL = unknown.
+  server_build: ServerBuild.nullable(),
 });
 export type AgentRow = z.output<typeof AgentRow>;
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HubError } from '../errors';
-import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, PromptId, minDelivery, supportsDelivery } from './agent';
+import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, PromptId, ServerBuild, minDelivery, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
 import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
@@ -140,6 +140,16 @@ describe('HarnessKind / HarnessVersion', () => {
     const r = HarnessVersion.safeParse(input);
     expect(r.success).toBe(false);
     expect(r.error?.issues.map((i) => i.message).join('; ')).toContain(message);
+  });
+});
+
+describe('ServerBuild', () => {
+  it('is 12 lowercase hex digits', () => {
+    expect(ServerBuild.parse('0123456789ab')).toBe('0123456789ab');
+  });
+
+  it.each(['', '0123456789a', '0123456789abc', '0123456789AB', 'v0.1.0'])('rejects %j', (input) => {
+    expect(ServerBuild.safeParse(input).success).toBe(false);
   });
 });
 

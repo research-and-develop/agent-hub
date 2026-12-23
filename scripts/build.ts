@@ -5,14 +5,18 @@
  * product. A single pre-bundled file starts in tens of ms; resolving a
  * node_modules tree or transpiling TS per call (tsx, npx) costs hundreds.
  *
+ * dist/ is live (every open agent session runs hooks from it), so everything
+ * is compiled in memory first: a failed build leaves the old files in place.
+ *
  * Runs under Node's built-in type stripping (`node scripts/build.ts`), so it
  * may only use erasable TS syntax and must not import project modules.
  */
-import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
+
+import { replaceFiles } from './replaceFiles.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -22,12 +26,13 @@ const ENTRIES = [
   { in: 'src/hook/index.ts', out: 'hook' },
 ];
 
-rmSync(path.join(root, 'dist'), { recursive: true, force: true });
+const dist = path.join(root, 'dist');
 
-await build({
+const bundles = await build({
   absWorkingDir: root,
   entryPoints: ENTRIES,
   outdir: 'dist',
+  write: false,
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -37,4 +42,11 @@ await build({
   minify: true,
   logLevel: 'info',
   banner: { js: '#!/usr/bin/env node' },
-});
+}).catch(() => null); // esbuild has printed the errors
+
+if (bundles === null) {
+  process.stderr.write('Build failed. dist/ is unchanged: the last good build stays live.\n');
+  process.exitCode = 1;
+} else {
+  replaceFiles(dist, bundles.outputFiles.map((f) => ({ name: path.relative(dist, f.path), contents: f.contents })));
+}

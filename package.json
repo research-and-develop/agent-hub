@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "update:live": "npm run ts-check && npm run build && node dist/hub.js status && node dist/hub.js install claude",
     "ts-check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -30,6 +30,7 @@ session? No need to read it again.
 | change a Claude Code hook, `hub install claude` or the doorbell | [`claude-code-adapter`](docs/claude-code-adapter.md) |
 | add, bump or remove a dependency (vite above all) | [`development`](docs/development.md#dependencies) |
 | write or change a test | [`development`](docs/development.md#testing) |
+| rebuild or update the installed hub | [`development`](docs/development.md#updating-the-live-hub) |
 | add, rename or remove an env var | [`development`](docs/development.md#environment-variables) |
 | write a plan, an audit or a reference doc | skills `wiki-plan`, `wiki-audit`, `wiki-doc`; [`wiki-conventions`](docs/wiki-conventions.md) |
 | add or change a project skill | [`wiki-conventions`](docs/wiki-conventions.md#skills): edit `.agents/skills/` only |
@@ -66,7 +67,8 @@ scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js)
 
 ## Commands
 
-- Build: `npm run build` · Type check: `npm run ts-check` · Tests: `npm test`
+- Build: `npm run build` (`dist/` is live for every open session) · Build, migrate and
+  re-install: `npm run update:live` · Type check: `npm run ts-check` · Tests: `npm test`
 - Run: `node dist/mcp.js` (stdio MCP server, one per agent session) ·
   `node dist/hub.js status | agents [--scope all|project] | who-owns <target> | wait [--agent <name>] |
   install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run] |

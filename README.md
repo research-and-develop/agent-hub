@@ -63,8 +63,9 @@ once, then restart the sessions. It registers the MCP server and the hooks for
 all your projects and allows every hub tool without a prompt. `--no-allow`
 keeps the prompts, and `--scope local` or `--scope project` installs into the
 current repo only; see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
-After upgrading the hub, run `hub status` (migrates the DB) and
-`hub install claude` again.
+After upgrading the hub, run `npm run update:live`: it type checks, builds,
+migrates the DB, names the sessions to restart and re-installs. A failed build
+leaves the working version in place.
 
 **Other harnesses:** register the MCP server by hand (`.mcp.json` shape shown;
 the command is the same for every harness). A session joins under a default

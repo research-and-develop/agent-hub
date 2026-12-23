@@ -41,7 +41,7 @@ describe('v3 → v4', () => {
     seedMessage(db, a, b, { kind: 'question' });
     const agents = db.prepare(`SELECT ${V3_AGENT_COLUMNS} FROM agents ORDER BY rowid`).all();
     const claims = db.prepare(`SELECT ${V3_CLAIM_COLUMNS} FROM claims ORDER BY rowid`).all();
-    expect(migrate(db)).toBe(4);
+    expect(migrate(db, MIGRATIONS.slice(0, 4))).toBe(4);
     expect(db.prepare(`SELECT ${V3_AGENT_COLUMNS} FROM agents ORDER BY rowid`).all()).toEqual(agents);
     expect(db.prepare(`SELECT ${V3_CLAIM_COLUMNS} FROM claims ORDER BY rowid`).all()).toEqual(claims);
     expect(db.prepare('SELECT DISTINCT project, name_auto FROM agents').all()).toEqual([{ project: null, name_auto: null }]);
@@ -66,7 +66,7 @@ describe('v3 → v4', () => {
   it('a v3 build on a v4 file gets SCHEMA_TOO_NEW and changes nothing', () => {
     const db = openTestHubDb();
     expect(() => migrate(db, MIGRATIONS.slice(0, 3))).toThrow(expect.objectContaining({ code: 'SCHEMA_TOO_NEW' }) as HubError);
-    expect(schemaVersion(db)).toBe(4);
+    expect(schemaVersion(db)).toBe(MIGRATIONS.length);
   });
 });
 

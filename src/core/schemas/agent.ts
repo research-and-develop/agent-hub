@@ -43,6 +43,17 @@ export const HarnessVersion = oneLine(64).brand<'HarnessVersion'>();
 export type HarnessVersion = z.output<typeof HarnessVersion>;
 
 /**
+ * A build of the hub's MCP server: the first 12 hex digits of its file's
+ * SHA-256 (`core/build.ts`). Compared for equality only; it says "another
+ * build", never which one is newer.
+ */
+export const ServerBuild = z
+  .string()
+  .regex(/^[0-9a-f]{12}$/, 'must be 12 lowercase hex digits')
+  .brand<'ServerBuild'>();
+export type ServerBuild = z.output<typeof ServerBuild>;
+
+/**
  * The harness's id for one turn (Claude Code's `prompt_id`): every hook
  * payload of a turn carries the same one, a new turn a new one (fixtures
  * 2.1.352). Opaque; stored in `agents.turn_id` and `stop_held_turn` so the

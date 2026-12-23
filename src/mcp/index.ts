@@ -3,12 +3,15 @@
  * process; all of them share the machine's hub DB file. stdout is the protocol
  * channel, so this file (and everything it imports) logs to stderr only.
  */
+import { fileURLToPath } from 'node:url';
+
+import { serverBuildOf } from '../core/build';
 import { createHubContext } from '../core/context';
 import { serveStdio } from './protocol/stdio';
 import { startSessionRuntime } from './runtime';
 import { createHubServer } from './server';
 
-const ctx = createHubContext({ cwd: process.cwd(), env: process.env, defaultNames: true });
+const ctx = createHubContext({ cwd: process.cwd(), env: process.env, defaultNames: true, serverBuild: serverBuildOf(fileURLToPath(import.meta.url)) });
 const server = createHubServer(ctx);
 const runtime = startSessionRuntime(ctx);
 

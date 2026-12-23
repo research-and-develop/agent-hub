@@ -99,6 +99,8 @@ export function registerSession(ctx: HubContext, input: RegisterRequest): Regist
     harnessVersion: ctx.session.harness?.version ?? null,
     // Fixed at registration: claims copy it from this row, not from a later cwd.
     project: ctx.project(),
+    // The process that holds the row from now on, so never kept from an earlier one.
+    serverBuild: ctx.serverBuild,
     now,
   };
   // Reads the filesystem (the repo folder's real name): before the write lock.
@@ -138,15 +140,15 @@ export function registerSession(ctx: HubContext, input: RegisterRequest): Regist
         `UPDATE agents SET name = :name, kind = :kind, task = :task, worktree = :worktree, branch = :branch,
            head_sha = :head, pid = :pid, heartbeat_at = :now, ended_at = NULL, harness = coalesce(:harness, harness),
            harness_pid = :harnessPid, harness_version = coalesce(:harnessVersion, harness_version), project = :project,
-           name_auto = :nameAuto
+           name_auto = :nameAuto, server_build = :serverBuild
          WHERE session_id = :id`,
       ).run({ ...fields, name, nameAuto: auto ? 1 : 0, harnessPid: take.pid, id: mine.session_id });
     } else {
       id = ctx.session.thread?.root ?? newSessionId();
       db.prepare(
         `INSERT INTO agents (session_id, name, kind, pid, worktree, branch, head_sha, task, started_at, heartbeat_at,
-           harness, harness_pid, harness_version, project, name_auto)
-         VALUES (:id, :name, :kind, :pid, :worktree, :branch, :head, :task, :now, :now, :harness, :harnessPid, :harnessVersion, :project, :nameAuto)`,
+           harness, harness_pid, harness_version, project, name_auto, server_build)
+         VALUES (:id, :name, :kind, :pid, :worktree, :branch, :head, :task, :now, :now, :harness, :harnessPid, :harnessVersion, :project, :nameAuto, :serverBuild)`,
       ).run({ ...fields, name, nameAuto: auto ? 1 : 0, harnessPid: take.pid, id });
     }
     if (!id) throw new HubError('INTERNAL', 'register produced no session id');

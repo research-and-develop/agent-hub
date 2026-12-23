@@ -7,7 +7,9 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { serverBuildOf } from '../../core/build';
 import { isGitIgnored } from '../../core/git';
+import type { ServerBuild } from '../../core/schemas';
 import { nodeClaudeRunner, type ClaudeRunner } from './claudeCli';
 import { nodeSettingsFs, type SettingsFs } from './settingsFile';
 
@@ -20,6 +22,8 @@ export interface InstallDeps {
   node: string;
   /** Where dist/hook.js and dist/mcp.js are: beside the running dist/hub.js. */
   distDir: string;
+  /** The build of the mcp.js in `distDir`: what a session started now would run. Null when it can't be read. */
+  installedBuild(): ServerBuild | null;
   /** Claude Code's config dir: CLAUDE_CONFIG_DIR, else ~/.claude. */
   configDir: string;
   /** Claude Code's state file (MCP servers per project): `.claude.json` in CLAUDE_CONFIG_DIR, else in the home folder. */
@@ -27,6 +31,7 @@ export interface InstallDeps {
 }
 
 export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
+  const distDir = path.dirname(path.resolve(process.argv[1] ?? '.'));
   const customDir = env.CLAUDE_CONFIG_DIR?.trim();
   return {
     fs: nodeSettingsFs,
@@ -34,7 +39,8 @@ export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
     isGitIgnored,
     exists: existsSync,
     node: process.execPath,
-    distDir: path.dirname(path.resolve(process.argv[1] ?? '.')),
+    distDir,
+    installedBuild: () => serverBuildOf(path.join(distDir, 'mcp.js')),
     configDir: customDir || path.join(os.homedir(), '.claude'),
     stateFile: path.join(customDir || os.homedir(), '.claude.json'),
   };

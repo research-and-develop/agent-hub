@@ -30,6 +30,7 @@ import {
   type HarnessKind,
   type HarnessVersion,
   type ProjectId,
+  type ServerBuild,
   type SessionId,
 } from './schemas';
 
@@ -87,6 +88,8 @@ export interface HubContext {
   /** How this session joins without `hub_register`. */
   readonly autoRegister: AutoRegister;
   readonly session: SessionState;
+  /** The build of this MCP server, stored on the session it registers; null in the CLI and hooks, or unknown. */
+  readonly serverBuild: ServerBuild | null;
   now(): EpochMs;
   isPidAlive(pid: number): boolean;
   location(): HubLocation;
@@ -127,6 +130,8 @@ export function createHubContext(opts: {
   findProject?: ProjectFinder;
   /** Join under a default name when AGENT_HUB_NAME is unset: the MCP server only. */
   defaultNames?: boolean;
+  /** Which build this process runs: the MCP server only. */
+  serverBuild?: ServerBuild | null;
 }): HubContext {
   const log = opts.log ?? createLogger('agent-hub');
   let location: HubLocation | undefined;
@@ -170,6 +175,7 @@ export function createHubContext(opts: {
     git: opts.git ?? createGitPort(opts.cwd),
     autoRegister,
     session: { id: null, clientKind: null, harness: null, linked: false, threaded: false, thread: null },
+    serverBuild: opts.serverBuild ?? null,
     now: opts.now ?? nowMs,
     isPidAlive: opts.isPidAlive ?? isPidAlive,
     location: resolve,
