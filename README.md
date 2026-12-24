@@ -24,7 +24,7 @@ a `src/a.ts` never collide; resource claims (`res:port/3000`) are machine-wide.
 
 | Tool | Use it to |
 | --- | --- |
-| `hub_register` | take a name of your own (your session name) and say what you work on in one line |
+| `hub_register` | take a name of your own (your session name) and say what you work on in one line; a name your user chose stays |
 | `hub_list_agents` | see who is live: this project's agents with their claims, then the other projects' one line each |
 | `hub_who_owns` | find who to ask before touching something you didn't do |
 | `hub_check_conflicts` | check targets before starting work |
@@ -67,6 +67,9 @@ With a version manager (fnm, NVM for Windows, Volta), run it with Node 24 or
 later: the hub then uses that Node in every project, also in one pinned to an
 older version. `--node` records another one
 ([which Node](docs/claude-code-adapter.md#which-node)).
+A session you name in Claude Code (`claude -n`, `/rename`) has the same name on
+the hub, and a name its agent picks shows in Claude Code
+([names](docs/claude-code-adapter.md#names)).
 After upgrading the hub, run `npm run update:live`: it type checks, builds,
 migrates the DB, names the sessions to restart and re-installs. A failed build
 leaves the working version in place.

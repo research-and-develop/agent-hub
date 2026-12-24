@@ -240,7 +240,7 @@ claimed, so ask, don't fix").
   wakes at most once (`notified_at`), within 6 wakes per sender per hour.
 - **`AGENT_HUB_NAME`** auto-registers under that name when the MCP client
   connects, so a terminal can be named once. Without it the session gets a
-  default name.
+  default name, until it has a better one ([Names](#names)).
 
 ## Phase 2b decisions
 
@@ -255,8 +255,8 @@ claimed, so ask, don't fix").
 - **Every session joins by itself,** under `<project-folder>-<n>`, where `n` is
   the lowest free number. An agent that has to register first often doesn't. A
   name whose session ended under 3 minutes ago isn't given out, so a session
-  swept during laptop sleep usually gets its own back. `hub_register` renames;
-  `AGENT_HUB_AUTO_REGISTER=0` opts out.
+  swept during laptop sleep usually gets its own back. `hub_register` renames,
+  unless the user chose the name; `AGENT_HUB_AUTO_REGISTER=0` opts out.
 - **Default names inherit no questions.** They are handed out again to whoever
   comes next, and a stranger must not get someone else's questions.
 - **The hub is offered, not enforced.** The server instructions say to prefer it
@@ -272,6 +272,28 @@ claimed, so ask, don't fix").
   question still waiting or a message a live agent hasn't read. Pruning runs only
   on the MCP server's heartbeat timer, at most once an hour per hub, so it never
   delays a tool call or a hook.
+
+## Names
+
+Decided with the user on 2026-12-24; how it works for Claude Code:
+[`claude-code-adapter.md`](claude-code-adapter.md#names).
+
+- **The user's name for a session leads.** A name is how the user and the agents
+  point at the same session, and the one the user sees is the one in the CLI. So
+  the hub follows that, and the agent can't change it.
+- **An agent's own pick is shown in the CLI,** although it replaces the title the
+  harness generates. A default name isn't: `agent-hub-4` says nothing in a list of
+  conversations.
+- **Documented fields only.** Claude Code also keeps its running sessions' names
+  in a file, which would show a `/rename` within seconds. The file is
+  undocumented and can change with any update, so the hub follows at the next
+  prompt instead.
+- **An old name keeps leading to its session.** Agents carry names in their
+  context. A message to an old one must neither get lost nor reach a stranger.
+- **A second session of the same name gets a number, not an error:** a hook has
+  nobody to ask for another one.
+- **The hub doesn't wait for the name before a session joins.** Only a hook can see
+  it, so without hooks a session would never join.
 
 ## Open questions
 

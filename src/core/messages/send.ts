@@ -1,7 +1,8 @@
 /**
  * send / reply / withdraw.
  *
- * - A message is addressed by NAME and bound to that name's live session.
+ * - A message is addressed by NAME and bound to that name's live session. A
+ *   name a session had before still leads to it (`agents/formerNames.ts`).
  * - It records the sender's HEAD and the claim it was about (preferring the
  *   recipient's, then the sender's), so delivery can tell what went stale.
  * - Newer replaces older: a new message from the same sender to the same
@@ -12,8 +13,9 @@
  *   both sides in the same project (paths are relative to a worktree); a
  *   resource `about` (a port, a database) works across projects.
  */
+import { findByAnyName } from '../agents/formerNames';
 import { sweepDeadSessions } from '../agents/liveness';
-import { findLiveByName, getAgent, listLiveAgents } from '../agents/queries';
+import { getAgent, listLiveAgents } from '../agents/queries';
 import { targetsOverlap } from '../claims/overlap';
 import { activeClaims } from '../claims/queries';
 import type { HubContext } from '../context';
@@ -136,8 +138,9 @@ export function sendMessage(ctx: HubContext, input: SendMessageInput): SendResul
   const me = requireSession(ctx);
   sweepDeadSessions(ctx);
   const db = ctx.db();
-  const to = findLiveByName(db, input.to);
-  if (!to) throw unknownName(me, input.to, listLiveAgents(db));
+  const found = findByAnyName(db, input.to);
+  if (!found) throw unknownName(me, input.to, listLiveAgents(db));
+  const to = found.agent;
   if (to.session_id === me.session_id) throw new HubError('INVALID_INPUT', 'You cannot send a message to yourself.');
   if (!aboutAllowed(me, to, input.about)) {
     throw new HubError(
@@ -148,7 +151,8 @@ export function sendMessage(ctx: HubContext, input: SendMessageInput): SendResul
   // Staleness compares the sender's HEAD with the recipient's repo: only worth it within one project.
   const head = sameProject(me.project, to.project) ? (ctx.git.context()?.head ?? null) : null;
   const sent = withImmediateTx(db, () => insertMessage(ctx, me, { ...input, to, head }));
-  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery: deliveryNote(me, to, input.kind === 'question') };
+  const delivery = `${found.former ? `${input.to} is called ${to.name} now. ` : ''}${deliveryNote(me, to, input.kind === 'question')}`;
+  return { messageId: sent.id, threadId: sent.threadId, to: to.name, kind: input.kind, superseded: sent.superseded, delivery };
 }
 
 export function replyToMessage(ctx: HubContext, input: ReplyInput): SendResult & { closedQuestion: boolean } {

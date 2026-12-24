@@ -1,0 +1,6 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "UserPromptSubmit",
+    "additionalContext": "agent-hub: other agents know you as `my-window` now, this session's name in Claude Code. Messages to `worker` still reach you."
+  }
+}

@@ -12,6 +12,12 @@ export const addContext = (event: ContextEvent, text: string): HookOutput => ({
   hookSpecificOutput: { hookEventName: event, additionalContext: text },
 });
 
+/** UserPromptSubmit: text for the model, and what the session is called in Claude Code from now on (like `/rename`); null when neither. */
+export const answerPrompt = (text: string | null, sessionTitle: string | null): HookOutput | null =>
+  text === null && sessionTitle === null
+    ? null
+    : { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', ...(text === null ? {} : { additionalContext: text }), ...(sessionTitle === null ? {} : { sessionTitle }) } };
+
 /** SessionStart: a line for the user; the model doesn't see it. Some other events drop it (docs read 2026-12-24). */
 export const tellUser = (text: string): HookOutput => ({ systemMessage: text });
 

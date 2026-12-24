@@ -14,7 +14,7 @@ import { TOOL } from '../core/toolNames';
 /** How the session joins, in the words the instructions use. */
 function joinLine(auto: AutoRegister): string {
   if (auto.mode === 'named') return `You join as \`${auto.name}\` (AGENT_HUB_NAME); call ${TOOL.register} with that name and a one-line task to say what you work on.`;
-  if (auto.mode === 'default') return `You join under a default name (your repo's or folder's name plus a number); call ${TOOL.register} with your session name and a one-line task to rename yourself and say what you work on.`;
+  if (auto.mode === 'default') return `You join under a default name (your repo's or folder's name plus a number; in Claude Code, the name the user gave the session, if any); call ${TOOL.register} with a name and a one-line task to rename yourself and say what you work on.`;
   return `Call ${TOOL.register} first (your session name + a one-line task).`;
 }
 

@@ -40,7 +40,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'adapters', 'claude', 'fixtures', '2.1.352');
+const VERSIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'adapters', 'claude', 'fixtures');
+const FIXTURES = path.join(VERSIONS, '2.1.352');
 const CLAUDE = 777;
 
 let hub = sharedHub();
@@ -85,7 +86,11 @@ function expectContract(writes: string[]) {
   }
 }
 
-const payloadFixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json') && f !== 'processes.json');
+const payloadFixtures = readdirSync(VERSIONS).flatMap((version) =>
+  readdirSync(path.join(VERSIONS, version))
+    .filter((f) => f.endsWith('.json') && !f.endsWith('.expected.json') && f !== 'processes.json')
+    .map((file) => [version, file] as const),
+);
 const EVENT_OF: Record<string, string> = {
   SessionStart: 'session-start',
   UserPromptSubmit: 'user-prompt-submit',
@@ -95,17 +100,18 @@ const EVENT_OF: Record<string, string> = {
 };
 
 describe('recorded payloads → expected output (golden, beside each fixture)', () => {
-  it.each(payloadFixtures)('%s', async (file) => {
-    const raw = readFileSync(path.join(FIXTURES, file), 'utf8');
+  it.each(payloadFixtures)('%s %s', async (version, file) => {
+    const db = hub.agent().db();
+    db.prepare('UPDATE agents SET harness_version = ?').run(version);
+    const raw = readFileSync(path.join(VERSIONS, version, file), 'utf8');
     const event = EVENT_OF[(JSON.parse(raw) as { hook_event_name: string }).hook_event_name] ?? 'unknown';
-    const expected: unknown = JSON.parse(readFileSync(path.join(FIXTURES, file.replace(/\.json$/, '.expected.json')), 'utf8'));
+    const expected: unknown = JSON.parse(readFileSync(path.join(VERSIONS, version, file.replace(/\.json$/, '.expected.json')), 'utf8'));
     const h = harness(raw);
     await h.run(['claude', event]);
     expectContract(h.writes);
     expect(h.writes.length === 0 ? null : JSON.parse(h.writes[0] ?? '')).toEqual(expected);
     // The run found the session through CLAUDE_PID: it stamped that hooks run.
-    const ctx = hub.agent();
-    expect(ctx.db().prepare("SELECT hook_seen_at AS t FROM agents WHERE name = 'worker'").get()).toEqual({ t: hub.clock.t });
+    expect(db.prepare('SELECT hook_seen_at AS t FROM agents').all()).toEqual([{ t: hub.clock.t }]);
   });
 });
 

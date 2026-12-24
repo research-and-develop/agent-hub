@@ -340,6 +340,11 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   turn. Past C7's deadline the orientation is asked for without a `source`, so it doesn't
   rewind a cursor. Every call also tells the waker "busy" or "turn
   allowed to end". Capability: `turn-end` from 0.179.0.
+  **Open, to ask the real Codex first:** does it share a thread's name (hook payload,
+  `_meta`, app-server), and can a hook set one? No recorded call has it. If it does, that
+  name goes to `syncTitle` (`core/agents/title.ts`), as for Claude Code
+  ([Names](../../claude-code-adapter.md#names)). If not, a session keeps its default name or
+  its agent's pick.
 - **Acceptance:** each of the five fixtures has a hand-written, non-empty expected
   output for a hub with something to say, and an empty one for a quiet hub; a
   subagent's fixture gives nothing; a peer subject with markup comes out framed; an
@@ -534,7 +539,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - Decision 3 also covers `/new` and `/clear`: confirmed by the user the same day.
   The author re-read these edits; no outside review followed them.
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
-  author's own pass only: it turned up the open PATH question in I1.
+  author's own pass only: it turned up the open PATH question in I1. The same day the question
+  about thread names was added to H1, after hub names began to follow Claude Code's.
 - **Verdict:** **H1 can start** (F2 is done); then H2, H3 and I1. No question to the user is open.
 
 ## Risk register

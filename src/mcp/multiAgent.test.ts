@@ -4,8 +4,11 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { getAgent } from '../core/agents/queries';
+import { syncTitle } from '../core/agents/title';
 import { sharedHub } from '../core/testContext';
 import type { HubContext } from '../core/context';
+import { SessionTitle } from '../core/schemas';
 import { startSessionRuntime } from './runtime';
 import { connectTestClient } from './testClient';
 
@@ -74,6 +77,25 @@ describe('two agents through MCP', () => {
     await other.call('hub_register', { name: 'peer', task: 't' });
     expect((await other.call('hub_who_owns', { target: 'res:port/5173' })).data.owners.map((o: { agent: string }) => o.agent)).toEqual(['x-1']);
     expect((await agent.call('hub_register', { name: 'web', task: 'the web app' })).data).toMatchObject({ name: 'web', renamed: true });
+  });
+
+  it('a name the user chose: hub_register records the task, keeps the name and says why', async () => {
+    const ctx = hub.agent({ project: 'D:\\dev\\x', defaultNames: true });
+    const agent = await connect(ctx, 'claude-code');
+    const row = ctx.session.id && getAgent(ctx.db(), ctx.session.id);
+    if (!row) throw new Error('not joined');
+    syncTitle(hub.agent(), row, SessionTitle.parse('My Window'), true); // its hook
+    expect((await agent.call('hub_register', { name: 'web', task: 'the web app' })).data).toMatchObject({
+      name: 'my-window',
+      task: 'the web app',
+      renamed: false,
+      note: "Your name stays my-window: it is this session's name in its CLI, which the hub follows, and the user can change it there. Your task is recorded.",
+    });
+    expect((await agent.call('hub_register', { name: 'my-window', task: 'more' })).data).not.toHaveProperty('note');
+
+    const fixed = await connect(hub.agent({ defaultNames: true, env: { AGENT_HUB_NAME: 'api' } }), 'claude-code');
+    expect((await fixed.call('hub_register', { name: 'web', task: 't' })).data).toMatchObject({ name: 'api', note: expect.stringContaining('AGENT_HUB_NAME') as string });
+    expect((await fixed.call('hub_send', { to: 'x-1', kind: 'notice', body: 'hi' })).data).toMatchObject({ to: 'my-window', delivery: expect.stringMatching(/^x-1 is called my-window now\. /) as string });
   });
 
   it('the runtime ends the session on exit and releases its claims', async () => {

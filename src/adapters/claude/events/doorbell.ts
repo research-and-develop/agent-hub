@@ -7,7 +7,9 @@
  *
  * - SessionStart starts one because a session that was just opened has had no
  *   Stop yet. It can run before the MCP server is up, so it first waits for
- *   the session to join, and it leaves at the first turn.
+ *   the session to join, and it leaves at the first turn. Once the session has
+ *   joined, it gives it its name in Claude Code (`../title.ts`): H1 ran too
+ *   early for that.
  * - Every Stop starts one, so each waits in the session's slot only while it
  *   is current (`core/agents/waiter.ts`): no later turn started, and H3
  *   didn't hold this Stop. A replaced or outdated doorbell leaves within a
@@ -41,6 +43,7 @@ import { TOOL } from '../../../core/toolNames';
 import type { HookWake } from '../../hook';
 import { claudeCapability } from '../capabilities';
 import type { SessionStartPayload, StopPayload } from '../payloads';
+import { followTitle } from '../title';
 import type { ClaudeHookCall } from './index';
 
 /** The hook's `timeout` (seconds), so how long an idle agent can be woken. A hook that waited 62 minutes still woke its session (2026-12-23); a full day is untested. */
@@ -89,7 +92,6 @@ function safely(ctx: HubContext, what: string, f: () => unknown): void {
 
 interface Watch {
   session: SessionId;
-  name: AgentName;
   taken: boolean;
   lastBeat: number;
 }
@@ -105,7 +107,7 @@ function check(ctx: HubContext, w: Watch, turn: WaiterTurn, claude: Pid, capabil
       // The MCP server is gone: a restart registers a new row for this Claude process.
       const found = findSessionByHarness(ctx, 'claude-code', claude);
       if (!found || found.agent.session_id === w.session) return LEAVE;
-      Object.assign(w, { session: found.agent.session_id, name: found.agent.name, taken: false });
+      Object.assign(w, { session: found.agent.session_id, taken: false });
       row = readWaiterRow(db, w.session);
     }
     if (!row) return LEAVE;
@@ -126,7 +128,7 @@ function check(ctx: HubContext, w: Watch, turn: WaiterTurn, claude: Pid, capabil
     if (!plan) return null;
     const claim = commitDoorbellWake(ctx, w.session, me, turn, plan);
     if (claim.status === 'leave') return LEAVE;
-    return claim.status === 'woken' ? { wake: doorbellText(w.name, claim.messages) } : null;
+    return claim.status === 'woken' ? { wake: doorbellText(row.name, claim.messages) } : null;
   } catch (e) {
     ctx.log.debug('doorbell check failed; next check', { error: e instanceof Error ? e.message : String(e) });
     return null;
@@ -162,9 +164,10 @@ export async function doorbell(call: ClaudeHookCall<StopPayload | SessionStartPa
   if (payload.agent_id !== undefined || !ctx || harnessPid === null || turn === null) return null;
   const session = call.session ?? (turn.promptId === null ? await joined(ctx, harnessPid, opts) : null);
   if (!session) return null;
+  if (payload.hook_event_name === 'SessionStart') followTitle(ctx, session.agent, payload);
   const capability = claudeCapability(session.agent.harness_version);
   if (!supportsDelivery(capability, 'idle-wake')) return null;
-  const w: Watch = { session: session.agent.session_id, name: session.agent.name, taken: false, lastBeat: 0 };
+  const w: Watch = { session: session.agent.session_id, taken: false, lastBeat: 0 };
   // Dispatch records this for a session it found; this one joined since. Without it the level stays `pull`.
   if (!call.session) safely(ctx, 'record the hook run', () => noteHookRan(ctx, w.session, capability));
 

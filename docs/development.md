@@ -42,7 +42,7 @@ task needs. Datatype and codec rules are in [`datatypes.md`](datatypes.md).
   maps the cursors in the same transaction. Guard: `no-vacuum.test.ts`.
 - A migration must leave a still-running older MCP server working: new
   columns are nullable with no default (see `migration002.test.ts`,
-  `migration003.test.ts` to `migration005.test.ts`, which replay frozen statements of the previous
+  `migration003.test.ts` to `migration006.test.ts`, which replay frozen statements of the previous
   version on the new one).
 - The file serves every project on the machine, so one migration reaches all of
   them. Delete old rows only through `pruneOld`, and call that only from the
@@ -108,7 +108,8 @@ reaches every open agent session on the machine. No uninstall is needed.
   it claims a wake, with exactly the wake text on stderr; log lines are held
   until the end and dropped then (`src/hook/index.ts`). It opens the hub with
   `openForHook`, never spawns git (walk-only git dirs, no git port) and never
-  sweeps; the doorbell writes only its waiter slot and its claim.
+  sweeps; the doorbell writes only its waiter slot and its claim, and the one
+  that starts with a session also that session's name.
   Measure with `npm run build && npm run bench:hook` (2026-12-21, i7-12800H:
   bare node 33 ms, hook with a hub DB 67 ms median). `-- --servers 20` adds 20
   real MCP servers on the bench DB and times `hub_list_agents` with 30 live
@@ -162,7 +163,7 @@ Never work around the policy itself: that is the machine owner's call.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AGENT_HUB_DB` | Windows `%LOCALAPPDATA%\agent-hub\hub.db`, elsewhere `~/.agent-hub/hub.db` | Override the machine-wide hub DB path (relative to cwd). `:memory:` = private in-memory hub (tests). A network share or OneDrive path logs a warning. |
-| `AGENT_HUB_NAME` | none | Auto-register under this name as soon as the MCP client connects (set per terminal); if that fails, on the first tool call that needs a session. Invalid names are ignored with a warning. |
+| `AGENT_HUB_NAME` | none | Auto-register under this name as soon as the MCP client connects (set per terminal); if that fails, on the first tool call that needs a session. The name stays: neither `hub_register` nor the session's name in the CLI changes it. Invalid names are ignored with a warning. |
 | `AGENT_HUB_AUTO_REGISTER` | `1` | `0` (also `false` / `no` / `off`) stops the MCP server joining under a default name (`<repo-folder>-<n>`, outside a repo `<folder>-<n>`); the session then waits for `hub_register`. `AGENT_HUB_NAME` still registers. Unknown values warn and keep it on. The CLI and hooks never register. |
 | `CLAUDE_PID` | set by Claude Code | Read, never set: the Claude Code process a hook or Bash command belongs to (`src/adapters/claude/harnessPid.ts`). The MCP server doesn't get it and uses its parent pid. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Read, never set: Claude Code's config dir; `hub install claude --scope user` writes hooks to `settings.json` there. |

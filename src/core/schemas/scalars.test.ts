@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HubError } from '../errors';
-import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, PromptId, ServerBuild, minDelivery, supportsDelivery } from './agent';
+import { AgentName, DeliveryLevel, HarnessKind, HarnessVersion, InstallScope, NameSource, PromptId, ServerBuild, SessionTitle, minDelivery, supportsDelivery } from './agent';
 import { BranchName, GitSha, shortSha } from './git';
 import { ClaimId, MessageId, MessageSeq, newMessageId } from './ids';
 import { parseOrThrow } from './parse';
@@ -22,6 +22,26 @@ describe('AgentName', () => {
   it.each(['', '-x', 'x-', 'has space', 'a'.repeat(49), 'ünïcode', 'a.b'])('rejects %j', (input) => {
     expect(AgentName.safeParse(input).success).toBe(false);
   });
+});
+
+describe('SessionTitle: a session’s name in its harness', () => {
+  it.each([
+    ['as given, any script', 'Преглед на фактури!', 'Преглед на фактури!'],
+    ['on one line, single spaces', '  Fix\tthe \r\n login\u0007bug ', 'Fix the login bug'],
+    ['at most 200 characters, astral ones counted once', '😀'.repeat(201), '😀'.repeat(200)],
+    ['with no space left at the cut', `${'x'.repeat(199)} yz`, 'x'.repeat(199)],
+  ])('%s', (_what, input, title) => {
+    expect(SessionTitle.parse(input)).toBe(title);
+    expect(SessionTitle.parse(title)).toBe(title); // a stored title reads back as itself
+  });
+
+  it.each(['', ' \t ', '\u0000', null, 5])('%j is none', (input) => {
+    expect(SessionTitle.safeParse(input).success).toBe(false);
+  });
+});
+
+it('NameSource: who chose a hub name (agents_name_from_ck)', () => {
+  expect(NameSource.options).toEqual(['agent', 'env', 'harness']);
 });
 
 describe('MessageSeq', () => {

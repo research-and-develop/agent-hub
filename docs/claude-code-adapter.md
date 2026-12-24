@@ -11,8 +11,9 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub]
 How a Claude Code session takes part in the hub beyond calling MCP tools.
 `hub install claude` registers the MCP server, allows its tools and adds a set
 of hooks, for every project by default. The hooks run
-`dist/hook.js claude <event>` on Claude Code's events. They tell the agent its
-hub name, show it new messages while it works, hold its turn end once while
+`dist/hook.js claude <event>` on Claude Code's events. They keep the agent's hub
+name and its session's name in Claude Code the same, tell the agent that name,
+show it new messages while it works, hold its turn end once while
 a question waits on it, wake it when it is idle (for a question, or for the
 answer to one it asked), and deny edits to files that
 another live agent has claimed. Why the hub has delivery levels at all is in
@@ -39,13 +40,13 @@ The hooks it adds, one group each:
 
 | Event | `hook.js claude …` | Matcher | Timeout | Does |
 | --- | --- | --- | --- | --- |
-| `SessionStart` | `session-start` | | 10 s | how the session joins, or re-orientation |
-| `UserPromptSubmit` | `user-prompt-submit` | | 10 s | in-turn digest |
+| `SessionStart` | `session-start` | | 10 s | how the session joins, or re-orientation; its name |
+| `UserPromptSubmit` | `user-prompt-submit` | | 10 s | in-turn digest; the session's name |
 | `PreToolUse` | `pre-tool-use` | `Edit\|Write\|MultiEdit\|NotebookEdit` | 10 s | edit gate |
 | `PostToolUse` | `post-tool-use` | `*` | 10 s | in-turn digest |
 | `Stop` | `stop` | | 10 s | turn-end hold |
 | `Stop` | `doorbell` | | 24 h, `async`, `asyncRewake` | idle wake |
-| `SessionStart` | `start-doorbell` | | 24 h, `async`, `asyncRewake` | idle wake before the first turn |
+| `SessionStart` | `start-doorbell` | | 24 h, `async`, `asyncRewake` | idle wake before the first turn; the session's name, once it has joined |
 
 - **Exec form.** Each entry is `{type: "command", command: <node>, args: [<abs dist/hook.js>, "claude", <event>]}`.
   `<node>` is the Node chosen at install ([Which Node](#which-node)). Nothing
@@ -130,14 +131,56 @@ name is the first of these that applies:
 3. None with `AGENT_HUB_AUTO_REGISTER=0`: the session joins only when the agent
    calls `hub_register`.
 
-`hub_register` renames the session and records its task. Names are unique among
-the live agents on the machine. A second MCP server for the same Claude Code
-process (a `claude mcp` health check, a reconnect) doesn't join under a default
-name while the first one lives.
+A default name lasts until the session has a better one ([Names](#names)).
+Names are unique among the live agents on the machine. A second MCP server for
+the same Claude Code process (a `claude mcp` health check, a reconnect) doesn't
+join under a default name while the first one lives.
 
 A session's project is the repo it registered in and doesn't change when its cwd
 does. Outside a repo it has none. Such a session can list and message agents, be
 woken and claim resources; claiming a path needs a repo.
+
+### Names
+
+An agent's hub name and its session's name in Claude Code are kept the same. Who
+chose it decides which side follows (`agents.name_from`):
+
+| Chosen by | On the hub | In Claude Code |
+| --- | --- | --- |
+| the user, in Claude Code (`claude -n`, `/rename`) | follows it | as the user set it |
+| the agent (`hub_register`), in a session without a name there | the agent's pick | shows it from the next prompt on |
+| the user, with `AGENT_HUB_NAME` | that name, always | left alone |
+| nobody | a default name | left alone |
+
+- **How the hub learns it.** The payloads of SessionStart and UserPromptSubmit
+  carry the name (`session_title`), and a UserPromptSubmit hook can set one
+  (`sessionTitle`, asked for from 2.1.358 on). A title that Claude Code generates
+  isn't in the payload: such a session counts as unnamed. The MCP server can't
+  see the name, so it joins under a default one, which the start doorbell
+  replaces within about a second; without a doorbell the first prompt does.
+- **Made into a hub name:** a valid hub name stays as it is, anything else
+  becomes its slug ("Fix the login bug!" → `fix-the-login-bug`). Only a-z and
+  digits survive; when no letter does, the session counts as unnamed on the hub.
+  While another live session has the name, the newcomer gets `-2`, `-3`… and
+  keeps that.
+- **A name the user chose stays.** `hub_register` then records the task and says
+  why the name didn't change. A name the session already has when its MCP server
+  starts (a resume, a restart) counts as the user's.
+- **When the name goes away,** the session gets a default one again: after
+  `/clear <name>`, which names the conversation you leave, or `/resume` of one
+  without a name. Plain `/clear`, `/compact`, `--resume` and `--fork-session` keep
+  the name (all four seen on 2.1.358, 2026-12-24).
+- **A resumed session** gets its name back, and the open questions sent to it
+  while it was live, within one repo
+  ([why only there](design.md#phase-2b-decisions)).
+- **A former name still leads to the session** while it lives (`former_names`):
+  a message sent to it arrives, and the sender is told the new name. No new
+  session gets it as a default name. Another session that is given the name by
+  its user or its agent gets it, and the old link ends.
+- **Never over the user's name.** Claude Code drops a hook's title when the prompt
+  is interrupted or blocked (seen on 2.1.358). So the hub remembers the title it
+  last saw (`agents.title`) and the one it last asked for (`title_set`)
+  separately, and takes any other one as the user's.
 
 ### Which session a hook belongs to
 
@@ -174,8 +217,9 @@ Claude Code session that has described its task but whose hooks never ran
 
 - **SessionStart (H1).** An agent with no row yet is told how it joins (above)
   and who is live: this project's agents by name, then a count of the others. A
-  registered agent is re-oriented with its name, its claims and what waits for
-  it; one with a default name is also told how to rename itself. After `clear`, `compact` or `resume`, `nudged_upto`
+  registered agent is re-oriented with its name (the one the session has now),
+  its claims and what waits for it; one with a default name and no task yet is
+  also told how to rename itself. After `clear`, `compact` or `resume`, `nudged_upto`
   is rewound to before the oldest unread message, so the next digest shows
   those messages again. The hook can run before the MCP server is up, so with
   no row yet it never says "you are registered".
@@ -188,6 +232,8 @@ Claude Code session that has described its task but whose hooks never ran
   query and writes nothing. When something is new, a guarded advance of
   `nudged_upto` decides which of any racing hook processes shows it. These
   hooks also record the current turn: `turn_id` ← the payload's `prompt_id`.
+  A prompt first brings the [name](#names) in line, and tells the agent when its
+  own changed.
 - **Turn-end hold (H3, Stop).** If questions from other agents wait on this
   one (open, unread, unexpired, from a live sender, claim not released), the
   hook blocks the turn end once and lists them (`decision: "block"`). The
@@ -219,7 +265,8 @@ doesn't hold the turn end. That is why this design replaced the rejected
    compaction, when a Stop has no session or no `prompt_id`, or when the
    session's capability is below `idle-wake`. The one started with the session
    can run before the MCP server is up, so it waits up to 2 minutes for the
-   session to join. Then it waits 1.5 s, so the turn's other hooks can settle.
+   session to join, and then gives it its [name](#names). Then it waits 1.5 s, so
+   the turn's other hooks can settle.
 2. **Current or not.** A doorbell belongs to one turn's Stop. It stays
    *current* while `turn_id` is NULL or still its own `prompt_id`, and while
    H3 didn't hold that same Stop. When H3 held a Stop that was itself a
@@ -267,7 +314,8 @@ harnesses and for use by hand. It never takes the slot.
   ([development.md](development.md#hooks-and-cli-commands)).
 - **Hooks never migrate, never sweep, never spawn git, never revive** a session
   (`openForHook`; walk-only git dirs). Liveness is read with the sweep's own
-  rule, without writing.
+  rule, without writing. One exception: a session that takes a name ends the one
+  that still has it, if that one's MCP server process is gone.
 - **Each message is shown once per purpose.** The cursors on message rowids
   (`nudged_upto`, `stop_held_upto`) are advanced only by a guarded
   `UPDATE … WHERE cursor IS :seen`; only the hook whose update changed the row
@@ -302,6 +350,12 @@ harnesses and for use by hand. It never takes the slot.
   still woke its session (2026-12-23); a full day is untested. An agent idle
   longer drops to `turn-end`: its messages wait for its next turn. Each idle
   session keeps one waiting `node` process.
+- **`/rename` runs no hook,** so the hub follows at the session's next prompt or
+  wake. The same goes for a reconnect of the MCP server (`/mcp`): until then the
+  session has a default name.
+- **A name the agent picked replaces the generated title** in the tab and in the
+  `/resume` list. `/rename` changes it for good.
+- **Another hook that sets `sessionTitle`** counts as the user naming the session.
 - **An interrupted turn leaves the session unwakeable** until its next turn
   ends: Claude Code doesn't run Stop after an interrupt, and the turn retired
   the doorbell before it. Its messages show in its next turn.
@@ -335,13 +389,15 @@ harnesses and for use by hand. It never takes the slot.
 
 - `src/adapters/claude/`: `dispatch.ts` (payload, hub, session, then the
   event), `payloads.ts`, `output.ts` (hook JSON), `capabilities.ts`,
-  `harnessPid.ts`, `install.ts` and `permissions.ts` (the settings merge and the
-  allow rule, pure), `mcpServer.ts`.
+  `title.ts` (the session's name), `harnessPid.ts`, `install.ts` and
+  `permissions.ts` (the settings merge and the allow rule, pure), `mcpServer.ts`.
 - `src/adapters/claude/events/`: `sessionStart.ts`, `inTurn.ts`, `stop.ts`,
   `editGate.ts`, `doorbell.ts`.
 - `src/adapters/shared/`: the texts and decisions other harnesses use too
   (framing, digest, hold, gate, orientation, versions, the hook's hub context).
-- Core: `project.ts`, `agents/defaultName.ts`, `agents/delivery.ts`, `agents/turn.ts`, `agents/waiter.ts`,
+- Core: `project.ts`, `agents/names.ts` (who chose a name, and what `hub_register` may change),
+  `agents/title.ts` (following the session's name), `agents/formerNames.ts`,
+  `agents/defaultName.ts`, `agents/delivery.ts`, `agents/turn.ts`, `agents/waiter.ts`,
   `messages/cursors.ts`, `messages/wake.ts`, `messages/doorbellWake.ts`,
   `claims/gate.ts`, `claims/editPath.ts`, `db/poll.ts`.
 - `src/hook/` (entry of `dist/hook.js`), `src/cli/install/` (install I/O,

@@ -32,6 +32,8 @@ it gets one wrong.
 | Type | Wire form | Canonical / domain form | Key rules |
 | --- | --- | --- | --- |
 | `AgentName` | `"Public-API"` | `public-api` | `[a-z0-9_-]`, starts and ends alphanumeric, ≤ 48 chars; trimmed and lowercased only |
+| `SessionTitle` | `" Fix the\tlogin bug! "` | `Fix the login bug!` | a session's name in its harness, any script: one line, single spaces, cut at 200 characters (Claude Code's own limit); `agents.title`, `title_set`. The hub name made from it: `nameFromTitle` (`core/agents/names.ts`) |
+| `NameSource` | enum | | who chose a hub name: `agent` · `env` (AGENT_HUB_NAME) · `harness` (it follows the title); NULL = the hub; `agents.name_from` |
 | `AgentKind` | enum | | `claude-code` `codex` `opencode` `gemini` `hermes` `other` |
 | `DeliveryLevel` | enum (ordered) | | `pull` < `in-turn` < `turn-end` < `idle-wake`; `supportsDelivery(declared, wanted)`, `minDelivery(a, b)` |
 | `HarnessKind` | enum | | every `AgentKind` but `other`: a harness a session can be linked to (`agents.harness`) |

@@ -7,7 +7,7 @@
  */
 import { z } from '../../core/z';
 
-import { AbsolutePath, PromptId } from '../../core/schemas';
+import { AbsolutePath, PromptId, SessionTitle } from '../../core/schemas';
 
 const Base = z.object({
   /** The session's working directory: where to look for the hub. Never process.cwd(). */
@@ -18,14 +18,21 @@ const Base = z.object({
   prompt_id: PromptId.optional().catch(undefined),
 });
 
-export const SessionStartPayload = Base.extend({
+/**
+ * The session's name in Claude Code: only when it has one of its own (`--name`,
+ * `/rename`, a hook's `sessionTitle`), never a generated title. Only these two
+ * events carry it.
+ */
+const Titled = Base.extend({ session_title: SessionTitle.optional().catch(undefined) });
+
+export const SessionStartPayload = Titled.extend({
   hook_event_name: z.literal('SessionStart'),
   /** startup | resume | clear | compact | fork; kept open so a new value doesn't fail the parse. */
   source: z.string().optional(),
 });
 export type SessionStartPayload = z.output<typeof SessionStartPayload>;
 
-export const UserPromptSubmitPayload = Base.extend({ hook_event_name: z.literal('UserPromptSubmit') });
+export const UserPromptSubmitPayload = Titled.extend({ hook_event_name: z.literal('UserPromptSubmit') });
 export type UserPromptSubmitPayload = z.output<typeof UserPromptSubmitPayload>;
 
 export const PostToolUsePayload = Base.extend({ hook_event_name: z.literal('PostToolUse'), tool_name: z.string() });

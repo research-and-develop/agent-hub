@@ -74,6 +74,16 @@ describe('what is kept', () => {
     expect(db.prepare('SELECT id FROM messages').all().map((m) => m.id)).toEqual([newest.id]);
   });
 
+  it('the names a session had before go with it', async () => {
+    const { ctx, db } = setup();
+    const former = db.prepare('INSERT INTO former_names (name, session_id) VALUES (?, ?)');
+    former.run('was-gone', seedAgent(db, { name: 'gone', at: OLD, endedAt: OLD + 1 }));
+    former.run('was-live', seedAgent(db, { name: 'live', at: OLD }));
+    await pruneOld(ctx, opts());
+    expect(db.prepare('SELECT name FROM former_names').all().map((r) => r.name)).toEqual(['was-live']);
+    fkClean(db);
+  });
+
   it('an ended session that did nothing goes after a day; one with a thread stays for the retention period', async () => {
     const { ctx, db } = setup();
     seedAgent(db, { name: 'quiet', at: NOW - 3 * DAY_MS, endedAt: NOW - 2 * DAY_MS });

@@ -1,5 +1,6 @@
 /** The orientation a registered agent gets at a session start, and the limits its text keeps to. */
 import type { HarnessSession } from '../../core/agents/harness';
+import { AUTO_TASK } from '../../core/agents/register';
 import { activeClaims } from '../../core/claims/queries';
 import type { HubContext } from '../../core/context';
 import { plural } from '../../core/format';
@@ -43,8 +44,9 @@ export function orientation(ctx: HubContext, agent: HarnessSession['agent'], sou
       ? 'Inbox: nothing unread.'
       : `Inbox: ${plural(unread.length, 'unread message')}${waiting ? ` (${plural(waiting, 'question')} waiting on you)` : ''}; call ${TOOL.inbox}.`;
   const holding = `holding ${listed(claims, 'no claims')}. ${inbox}`;
-  if (agent.name_auto) {
-    return `agent-hub: you are \`${agent.name}\`, a default name, ${holding} To rename yourself and say what you work on, call ${TOOL.register} with a name and a one-line task.`;
+  const you = `agent-hub: you are \`${agent.name}\`${agent.name_auto ? ', a default name' : ''}`;
+  if (agent.name_auto && agent.task === AUTO_TASK) {
+    return `${you}, ${holding} To rename yourself and say what you work on, call ${TOOL.register} with a name and a one-line task.`;
   }
-  return `agent-hub: you are \`${agent.name}\` (task: "${cleanUntrusted(agent.task, 100)}"), ${holding}`;
+  return `${you} (task: "${cleanUntrusted(agent.task, 100)}"), ${holding}`;
 }

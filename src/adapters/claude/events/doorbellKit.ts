@@ -48,8 +48,8 @@ export function doorbellKit(hub: Hub, version = '2.1.353', workerOpts: AgentOpts
     return p;
   };
 
-  const startPayload = (source = 'startup'): SessionStartPayload => {
-    const p = ClaudePayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source });
+  const startPayload = (source = 'startup', session_title?: string): SessionStartPayload => {
+    const p = ClaudePayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source, session_title });
     if (p.hook_event_name !== 'SessionStart') throw new Error('session start payload expected');
     return p;
   };

@@ -31,10 +31,10 @@ function claudeSession(name: string, task = 'splitting listForApiFeed.ts') {
   return { mcp, agent };
 }
 
-function run(source: string, opts: { env?: NodeJS.ProcessEnv; noHub?: ClaudeHookCall['noHub']; schema?: ClaudeHookCall['schema']; hook?: HubContext } = {}) {
+function run(source: string, opts: { env?: NodeJS.ProcessEnv; noHub?: ClaudeHookCall['noHub']; schema?: ClaudeHookCall['schema']; hook?: HubContext; title?: string } = {}) {
   const ctx = opts.noHub ? null : (opts.hook ?? hub.agent());
   const call: ClaudeHookCall<SessionStartPayload> = {
-    payload: SessionStartPayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source }),
+    payload: SessionStartPayload.parse({ hook_event_name: 'SessionStart', cwd: 'C:\\work\\repo', source, session_title: opts.title }),
     ctx,
     noHub: opts.noHub ?? null,
     ...(opts.schema ? { schema: opts.schema } : {}),
@@ -141,8 +141,30 @@ describe('H1 SessionStart: a session with no row yet', () => {
     const text = run('startup', { env: { AGENT_HUB_NAME: 'Public-API', ...OFF } }) ?? '';
     expect(text).toBe(
       'agent-hub registers you as `public-api` (AGENT_HUB_NAME) as it starts; your first hub tool reply confirms it. ' +
-        'Call hub_register with a name and a one-line task to say what you work on, or if the name is taken. Live here: no other agents.',
+        'Call hub_register with that name and a one-line task to say what you work on; if the name is taken, with another one. Live here: no other agents.',
     );
+  });
+
+  it('a session named in Claude Code: that name comes with the first hub reply', () => {
+    expect(run('startup', { title: 'Fix the login bug!' })).toBe(
+      "agent-hub registers you as `fix-the-login-bug`, this session's name in Claude Code, as it starts; your first hub tool reply confirms it. " +
+        'Call hub_register with that name and a one-line task to say what you work on. Live here: no other agents.',
+    );
+  });
+
+  it('…with a number when another live session has it; one that is gone does not count', () => {
+    const other = hub.agent();
+    registerAgent(other, RegisterInput.parse({ name: 'api', task: 't' }));
+    expect(run('startup', { title: 'api' })).toContain("registers you as `api-<n>` (another live session is called `api`), this session's name in Claude Code");
+    expect(run('startup', { title: 'api', hook: hub.agent({ isPidAlive: (p) => p !== other.pid }) })).toContain('registers you as `api`, this session');
+  });
+
+  it.each([
+    ['auto-registration off: the name to register with', { env: OFF, title: 'My Window' }, 'call hub_register with your name (`my-window`, your session name) and'],
+    ['AGENT_HUB_NAME wins over it', { env: { AGENT_HUB_NAME: 'api' }, title: 'My Window' }, 'registers you as `api` (AGENT_HUB_NAME)'],
+    ['a name the hub can’t use: a default one, as without a name', { title: 'Преглед' }, 'gives this session a default name (`repo-<n>`)'],
+  ])('…%s', (_what, opts, text) => {
+    expect(run('startup', opts)).toContain(text);
   });
 
   it('outside a repo the default name comes from the folder', () => {

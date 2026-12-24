@@ -7,13 +7,17 @@
  * with no row yet it never says "you are registered". When the server will
  * join by itself (AGENT_HUB_NAME, or a default name unless
  * AGENT_HUB_AUTO_REGISTER=0) it says the name comes with the first hub reply,
- * never "register first". Live agents: this project's, then a count of the
- * rest. Output stays under 600 characters.
+ * never "register first". A session named in Claude Code gets that name on the
+ * hub (`../title.ts`): here when it has a row, else from the doorbell that
+ * waits for the row, or at the first prompt. Live agents: this project's, then
+ * a count of the rest. Output stays under 600 characters.
  */
 import { defaultName, defaultNameStem } from '../../../core/agents/defaultName';
 import { looksLive } from '../../../core/agents/liveness';
-import { listLiveAgents } from '../../../core/agents/queries';
+import { nameFromTitle } from '../../../core/agents/names';
+import { findLiveByName, getAgent, listLiveAgents } from '../../../core/agents/queries';
 import { autoRegisterFromEnv, type HubContext } from '../../../core/context';
+import type { AgentRow } from '../../../core/db/rows';
 import { sameProject } from '../../../core/project';
 import { AgentName } from '../../../core/schemas';
 import { TOOL } from '../../../core/toolNames';
@@ -21,6 +25,7 @@ import { cleanUntrusted } from '../../shared/framing';
 import { LIST_MAX, SESSION_START_MAX, capped, listed, orientation } from '../../shared/orient';
 import { addContext, type HookOutput } from '../output';
 import type { SessionStartPayload } from '../payloads';
+import { followTitle } from '../title';
 import type { ClaudeHookCall } from './index';
 
 /** This project's live agents (as many as fit after `lead`), then a count of the rest. */
@@ -42,17 +47,30 @@ function liveHere(ctx: HubContext, lead: string): string {
   return line(0);
 }
 
+/** Another live session has `name`, so the one now starting will get a number with it. */
+function isTaken(ctx: HubContext, name: AgentName): boolean {
+  const holder = findLiveByName(ctx.db(), name);
+  return holder !== null && looksLive(holder, ctx.now(), ctx.isPidAlive);
+}
+
 /** What a session with no row yet is told: how it will join, or that it must register. */
 function joinNote(call: ClaudeHookCall<SessionStartPayload>): string {
   const name = AgentName.safeParse(call.env.AGENT_HUB_NAME?.trim() ?? '');
   if (name.success) {
-    return `agent-hub registers you as \`${name.data}\` (AGENT_HUB_NAME) as it starts; your first hub tool reply confirms it. Call ${TOOL.register} with a name and a one-line task to say what you work on, or if the name is taken.`;
+    return `agent-hub registers you as \`${name.data}\` (AGENT_HUB_NAME) as it starts; your first hub tool reply confirms it. Call ${TOOL.register} with that name and a one-line task to say what you work on; if the name is taken, with another one.`;
   }
-  if (autoRegisterFromEnv(call.env).on) {
+  const title = call.payload.session_title;
+  const own = title === undefined ? null : nameFromTitle(title);
+  const joins = autoRegisterFromEnv(call.env).on;
+  if (joins && own) {
+    const as = call.ctx && isTaken(call.ctx, own) ? `\`${own}-<n>\` (another live session is called \`${own}\`)` : `\`${own}\``;
+    return `agent-hub registers you as ${as}, this session's name in Claude Code, as it starts; your first hub tool reply confirms it. Call ${TOOL.register} with that name and a one-line task to say what you work on.`;
+  }
+  if (joins) {
     const like = call.ctx ? ` (\`${defaultName(defaultNameStem(call.ctx.project(), call.ctx.cwd), 1).replace(/-1$/, '-<n>')}\`)` : '';
     return `agent-hub gives this session a default name${like} as it starts; your first hub tool reply shows it. To use your own name and say what you work on, call ${TOOL.register} with a name and a one-line task.`;
   }
-  return `agent-hub: this session is not registered. Before editing, call ${TOOL.register} with your name (your session name) and a one-line task.`;
+  return `agent-hub: this session is not registered. Before editing, call ${TOOL.register} with your name (${own ? `\`${own}\`, ` : ''}your session name) and a one-line task.`;
 }
 
 function registerNudge(call: ClaudeHookCall<SessionStartPayload>): string {
@@ -71,6 +89,13 @@ function schemaLine(schema: { found: number; known: number }): string {
 
 export function sessionStart(call: ClaudeHookCall<SessionStartPayload>): HookOutput | null {
   if (call.noHub === 'schema' && call.schema) return addContext('SessionStart', capped(schemaLine(call.schema)));
-  const text = call.ctx && call.session ? orientation(call.ctx, call.session.agent, call.payload.source) : registerNudge(call);
+  const text = call.ctx && call.session ? reorient(call.ctx, call.session.agent, call.payload) : registerNudge(call);
   return text ? addContext('SessionStart', capped(text)) : null;
+}
+
+/** The orientation, under the name the session has now: another conversation in the same window can have another one. */
+function reorient(ctx: HubContext, agent: AgentRow, payload: SessionStartPayload): string {
+  followTitle(ctx, agent, payload);
+  // Read again even when nothing was renamed here: the start-doorbell runs beside this hook and may have been first.
+  return orientation(ctx, getAgent(ctx.db(), agent.session_id) ?? agent, payload.source);
 }

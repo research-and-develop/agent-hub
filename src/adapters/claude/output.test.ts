@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AgentName } from '../../core/schemas';
 import { SUBJECT_MAX, cleanUntrusted, framedSubject } from '../shared/framing';
-import { addContext, blockStop, denyTool } from './output';
+import { addContext, answerPrompt, blockStop, denyTool } from './output';
 
 describe('hook output builders', () => {
   it('match the Claude Code hook contract', () => {
@@ -11,6 +11,20 @@ describe('hook output builders', () => {
     expect(denyTool('no')).toEqual({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no' },
     });
+  });
+});
+
+describe('answerPrompt: only what there is', () => {
+  it.each([
+    ['text', null, { additionalContext: 'text' }],
+    [null, 'api', { sessionTitle: 'api' }],
+    ['text', 'api', { additionalContext: 'text', sessionTitle: 'api' }],
+  ])('%j, title %j', (text, title, fields) => {
+    expect(answerPrompt(text, title)).toEqual({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', ...fields } });
+  });
+
+  it('nothing to say → no output', () => {
+    expect(answerPrompt(null, null)).toBeNull();
   });
 });
 

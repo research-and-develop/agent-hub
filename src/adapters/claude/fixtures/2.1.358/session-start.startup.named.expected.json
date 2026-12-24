@@ -1,0 +1,6 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SessionStart",
+    "additionalContext": "agent-hub: you are `my-window` (task: \"testing hooks\"), holding no claims. Inbox: nothing unread."
+  }
+}

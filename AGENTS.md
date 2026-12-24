@@ -50,7 +50,8 @@ src/core/      harness-agnostic domain, fully unit-tested:
   schemas/       the datatypes (docs/datatypes.md)
   db/            open, migrate, rows (decoders), tx, poll (data_version waits)
   location.ts    where the machine's hub file is; project.ts: which repo a session is in
-  agents/        register, default names, heartbeat, liveness + sweep, list, prune
+  agents/        register, names (chosen, default, former; title.ts: the one in the CLI), heartbeat,
+                 liveness + sweep, list, prune
   claims/        overlap (pure), claim/release, who_owns/check_conflicts
   messages/      send/reply/withdraw, ask, inbox digest, read, staleness (pure), wake
   session.ts     requireSession — the caller's own registration

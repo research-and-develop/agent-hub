@@ -4,9 +4,9 @@
  *
  * - Registered and live → that row.
  * - Registered but ended by someone's sweep (laptop sleep stalled the
- *   heartbeat) → revived under the same name and task (a default name may
- *   change if a live agent took it meanwhile). Its claims stayed released:
- *   another agent may have taken them meanwhile.
+ *   heartbeat) → revived under the same name and task (if a live agent took
+ *   the name meanwhile, `agents/names.ts` says what happens). Its claims
+ *   stayed released: another agent may have taken them meanwhile.
  * - A thread's session (Codex, `enterThread`): the row has the thread's id. The
  *   thread's own process takes it over from whichever process holds it, dead or
  *   alive, keeping its name and task; a subagent's process only borrows it while
@@ -34,8 +34,7 @@ export function requireSession(ctx: HubContext): AgentRow {
     if (row && ctx.session.threaded) return takeOver(ctx, row);
     if (row) {
       ctx.log.warn('own session was ended by a sweep; reviving it', { name: row.name });
-      const name = row.name_auto ? ({ kind: 'auto', prefer: row.name } as const) : ({ kind: 'explicit', name: row.name } as const);
-      return registerSession(ctx, { name, task: row.task, kind: row.kind }).agent;
+      return registerSession(ctx, { name: { kind: 'own', ifTaken: 'refuse' }, task: row.task, kind: row.kind }).agent;
     }
     ctx.session.id = null;
   }
@@ -62,7 +61,7 @@ function mainAgent(ctx: HubContext): AgentRow {
 /** This thread's row, held by an older process of the same thread (or ended): this process holds it from now on. */
 function takeOver(ctx: HubContext, row: AgentRow): AgentRow {
   ctx.log.info('taking over the session of this thread', { name: row.name, from: row.pid, ended: row.ended_at !== null });
-  return registerSession(ctx, { name: { kind: 'keep', name: row.name, auto: row.name_auto === true }, task: row.task, kind: row.kind }).agent;
+  return registerSession(ctx, { name: { kind: 'own', ifTaken: 'default' }, task: row.task, kind: row.kind }).agent;
 }
 
 /** The thread a call comes from, and the root thread of its session: the same one, unless a subagent calls. */
@@ -100,7 +99,7 @@ export function enterThread(ctx: HubContext, caller: CallerThread | null): void 
 function join(ctx: HubContext): RegisterResult | null {
   const a = ctx.autoRegister;
   if (a.mode === 'off') return null;
-  const name = a.mode === 'named' ? ({ kind: 'explicit', name: a.name } as const) : ({ kind: 'auto' } as const);
+  const name = a.mode === 'named' ? ({ kind: 'env', name: a.name } as const) : ({ kind: 'default' } as const);
   return registerSession(ctx, { name, task: AUTO_TASK });
 }
 

@@ -22,6 +22,26 @@ export const AgentName = z
   .brand<'AgentName'>();
 export type AgentName = z.output<typeof AgentName>;
 
+/**
+ * A session's name in its harness, as the user sees it there (Claude Code:
+ * `--name`, `/rename`; `session_title` in its payloads). Any script, kept to
+ * one line of at most 200 characters (Claude Code's own limit). The hub name
+ * made from it is `nameFromTitle` (`core/agents/names.ts`).
+ */
+export const SessionTitle = z
+  .string()
+  .overwrite((s) => [...s.replace(/[\s\u0000-\u001F\u007F]+/g, ' ').trim()].slice(0, 200).join('').trimEnd())
+  .min(1, 'must not be empty')
+  .brand<'SessionTitle'>();
+export type SessionTitle = z.output<typeof SessionTitle>;
+
+/**
+ * Who chose a session's hub name, when the hub itself didn't: its agent
+ * (`hub_register`), AGENT_HUB_NAME, or the session's name in its harness.
+ */
+export const NameSource = z.enum(['agent', 'env', 'harness']);
+export type NameSource = z.output<typeof NameSource>;
+
 /** The harness an agent runs in. Decides which adapter delivers its messages. */
 export const AgentKind = z.enum(['claude-code', 'codex', 'opencode', 'gemini', 'hermes', 'other']);
 export type AgentKind = z.output<typeof AgentKind>;

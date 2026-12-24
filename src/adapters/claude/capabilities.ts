@@ -7,7 +7,7 @@
  * fixtures (`fixtures/<version>/`), or a recorded probe (the plan's F0 table).
  */
 import type { DeliveryLevel, HarnessVersion } from '../../core/schemas';
-import { levelFor, type VerifiedLevel } from '../shared/version';
+import { atLeast, levelFor, parseVersion, type VerifiedLevel, type Version } from '../shared/version';
 
 export const VERIFIED: readonly VerifiedLevel[] = [
   { level: 'turn-end', since: [2, 1, 352], evidence: 'F0 2026-12-18: SessionStart, UserPromptSubmit, PostToolUse, Stop fire with recorded payloads' },
@@ -15,3 +15,15 @@ export const VERIFIED: readonly VerifiedLevel[] = [
 ];
 
 export const claudeCapability = (version: HarnessVersion | null): DeliveryLevel => levelFor(version, VERIFIED);
+
+/**
+ * From here on a UserPromptSubmit hook was seen to name the session
+ * (`sessionTitle`, 2026-12-24; the changelog has it since 2.1.94). An older
+ * or unreadable version isn't asked to.
+ */
+export const SETS_TITLES_SINCE: Version = [2, 1, 358];
+
+export function setsTitles(version: HarnessVersion | null): boolean {
+  const v = version === null ? null : parseVersion(version);
+  return v !== null && atLeast(v, SETS_TITLES_SINCE);
+}

@@ -18,7 +18,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from '../z';
 
 import { decodeRow } from '../db/rows';
-import { EpochMs, MessageSeq, Pid, PromptId, SessionId } from '../schemas';
+import { AgentName, EpochMs, MessageSeq, Pid, PromptId, SessionId } from '../schemas';
 
 /** How often a waiting doorbell refreshes `waiter_seen_at` (delivery counts it live for 2 min). */
 export const WAITER_REFRESH_MS = 30_000;
@@ -32,6 +32,7 @@ export interface WaiterTurn {
 
 export const WaiterRow = z.object({
   session_id: SessionId,
+  name: AgentName,
   /** The MCP server's pid. */
   pid: Pid,
   ended_at: EpochMs.nullable(),
@@ -46,7 +47,7 @@ export type WaiterRow = z.output<typeof WaiterRow>;
 export function readWaiterRow(db: DatabaseSync, session: SessionId): WaiterRow | null {
   const raw = db
     .prepare(
-      `SELECT session_id, pid, ended_at, waiter_pid, turn_id, stop_held_turn,
+      `SELECT session_id, name, pid, ended_at, waiter_pid, turn_id, stop_held_turn,
               coalesce(nudged_upto, 0) AS nudged_upto, coalesce(stop_held_upto, 0) AS stop_held_upto
        FROM agents WHERE session_id = ?`,
     )

@@ -28,7 +28,8 @@ a context and ids, never a payload.
 `claude/` is the first adapter; how it works is in
 [`docs/claude-code-adapter.md`](../../docs/claude-code-adapter.md). Its files:
 its pid rule (`harnessPid.ts`), capability table (`capabilities.ts`), payload
-schemas (`payloads.ts`), output builders (`output.ts`), the settings
+schemas (`payloads.ts`), output builders (`output.ts`), the session's name
+(`title.ts`), the settings
 and allow-rule edits `hub install` makes (`install.ts`, `permissions.ts`), and the
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and

@@ -19,8 +19,9 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
+import { findByAnyName } from '../agents/formerNames';
 import { sweepDeadSessions } from '../agents/liveness';
-import { findLiveByName, getAgent } from '../agents/queries';
+import { getAgent } from '../agents/queries';
 import type { HubContext } from '../context';
 import { pollUntil } from '../db/poll';
 import { SeqMessageRow, decodeRows, type AgentRow, type MessageRow } from '../db/rows';
@@ -120,7 +121,7 @@ export async function waitForSessionWake<V>(
 /** `hub wait --agent <name>`: sweep, find the live session by name, wait, render with full views. */
 export async function waitForWake(ctx: HubContext, name: AgentName, opts: WaitOptions): Promise<WaitOutcome> {
   sweepDeadSessions(ctx);
-  const agent = findLiveByName(ctx.db(), name);
+  const agent = findByAnyName(ctx.db(), name)?.agent;
   if (!agent) throw new HubError('NOT_FOUND', `No live agent is named "${name}" — register it before starting a waiter.`);
   return waitForSessionWake(ctx, agent.session_id, { ...opts, sweep: false, view: (rows, me) => buildViews(ctx, rows, me) });
 }
