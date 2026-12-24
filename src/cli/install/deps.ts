@@ -19,7 +19,7 @@ export interface InstallDeps {
   claude: ClaudeRunner;
   isGitIgnored(cwd: string, file: string): boolean;
   exists(file: string): boolean;
-  /** The Node running this install, links resolved: what an install records unless `--node` names another (chooseNode.ts). */
+  /** The Node running this install, links resolved: what a first install records unless `--node` names another (chooseNode.ts). */
   node: NodeCommand;
   /** Runs a Node once and says what it is. */
   askNode(command: NodeCommand, cwd: string): NodeAnswer;

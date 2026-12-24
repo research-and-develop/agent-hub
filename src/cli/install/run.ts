@@ -2,8 +2,8 @@
  * `hub install claude` / `hub uninstall claude`, end to end.
  *
  * Install, in this order, so a failure leaves the old install working:
- *   1. run the Node to record once (chooseNode.ts), read and parse every
- *      settings file involved; a Node that won't do, or a file we can't edit
+ *   1. read and parse every settings file involved, run the Node to record
+ *      once (chooseNode.ts); a Node that won't do, or a file we can't edit
  *      safely → refuse, nothing changed;
  *   2. print the plan (`--dry-run` stops here);
  *   3. no `claude` on PATH → print the commands to run, stop, nothing written;
@@ -43,7 +43,7 @@ import type { InstallDeps } from './deps';
 import { decideDoorbell } from './doorbellGate';
 import { otherLocalInstalls } from './otherInstalls';
 import type { FileSnapshot } from './settingsFile';
-import { missingHookFiles, samePath, whereAmI, type Where } from './where';
+import { earlierNode, missingHookFiles, samePath, whereAmI, type Where } from './where';
 
 const ALL_SCOPES = InstallScope.options;
 
@@ -156,7 +156,7 @@ export function runInstall(
   const cwd = where.projectDir ?? ctx.cwd;
   const exe = deps.claude.locate();
   const bell = decideDoorbell(deps, exe, cwd, opts.doorbell);
-  const node = chooseNode(deps, cwd, opts.node);
+  const node = chooseNode(deps, cwd, opts.node, earlierNode(deps, scope, dirs));
   const cmd = { node: node.command, hookJs };
   const addMcp = mcpAddArgs(scope, node.command, mcpJs);
   const targetEdit = planFile(deps, scope, target, adding(cmd, plannedHooks({ doorbell: bell.doorbell }), opts.allow));
@@ -168,6 +168,7 @@ export function runInstall(
 
   io.out(`hub install claude --scope ${scope}${opts.dryRun ? ' (dry run: nothing is changed)' : ''}`);
   io.out(`  node:  ${node.shown}`);
+  if (node.earlier) io.out(`         ${node.earlier}`);
   io.out(`  mcp:   ${shown(addMcp)}`);
   io.out(`  hooks: ${summary(targetEdit)}${bell.doorbell ? ' (with the doorbell)' : ' (no doorbell)'}`);
   io.out(

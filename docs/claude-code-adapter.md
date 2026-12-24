@@ -95,10 +95,16 @@ The hooks and the MCP entry record the same Node. The hub needs Node 24 or later
 
 | Install with | Records | Good for |
 | --- | --- | --- |
-| no option | the Node running the install, links resolved | almost everyone |
+| no option, first install | the Node running the install, links resolved | almost everyone |
+| no option, installed before | the Node recorded then | updates: `npm run update:live` keeps a `--node` choice |
 | `--node node` | `node`, looked up on PATH at every start | a PATH whose Node is always 24 or later |
 | `--node <full path>` | that path exactly as given | a link meant to survive upgrades: Scoop's `apps\nodejs\current\node.exe`, fnm's `aliases\default\node.exe` |
 
+- **The recorded Node is kept** until you pass another `--node`, also when the
+  install moves to another scope. It is read from our hooks, first in the target
+  scope. If it is gone, too old or a launcher by now, the Node running the
+  install replaces it. The plan says which of the two happened. Other options
+  aren't remembered.
 - **Links are resolved by default** because a version manager moves them: fnm
   repoints a shell's own link on `fnm use`, and NVM for Windows has one link for
   the whole machine. A recorded link would take the hub along to an older Node.
@@ -118,7 +124,9 @@ The hooks and the MCP entry record the same Node. The hub needs Node 24 or later
   is Claude Code either way. A `node.exe` in the project folder isn't picked up instead
   (Claude Code sets `NoDefaultCurrentDirectoryInExePath`). Node 18, 20 and 22 give
   the one line. No version manager was installed here: what this section says
-  about them comes from their source code and docs.
+  about them comes from their source code and docs. Since then the hub has run on
+  fnm's `aliases\default\node.exe` (fnm 1.39.0, Node 26.15.1, same day): hooks, MCP
+  server and doorbell work.
 
 ### How a session joins
 

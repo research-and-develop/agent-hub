@@ -65,7 +65,7 @@ keeps the prompts, and `--scope local` or `--scope project` installs into the
 current repo only; see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
 With a version manager (fnm, NVM for Windows, Volta), run it with Node 24 or
 later: the hub then uses that Node in every project, also in one pinned to an
-older version. `--node` records another one
+older version. `--node` records another one, and later installs keep it
 ([which Node](docs/claude-code-adapter.md#which-node)).
 A session you name in Claude Code (`claude -n`, `/rename`) has the same name on
 the hub, and a name its agent picks shows in Claude Code

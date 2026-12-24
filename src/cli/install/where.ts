@@ -1,7 +1,7 @@
 /** Where an install applies from this cwd, and whether what it recorded still exists. */
 import path from 'node:path';
 
-import { parseSettings, recordedFiles, settingsFile, type ScopeDirs } from '../../adapters/claude/install';
+import { parseSettings, recordedFiles, recordedNode, settingsFile, type ScopeDirs } from '../../adapters/claude/install';
 import type { HubContext } from '../../core/context';
 import { isHubError } from '../../core/errors';
 import { InstallScope } from '../../core/schemas';
@@ -25,6 +25,19 @@ export function whereAmI(ctx: HubContext): Where {
 
 export const samePath = (a: string, b: string): boolean =>
   process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
+
+/**
+ * The Node an earlier install recorded: in the target scope, else in a scope
+ * this install replaces. A settings file that can't be edited safely throws.
+ */
+export function earlierNode(deps: InstallDeps, target: InstallScope, dirs: ScopeDirs): string | null {
+  for (const scope of [target, ...InstallScope.options.filter((s) => s !== target)]) {
+    const file = settingsFile(scope, dirs);
+    const node = file === null ? null : recordedNode(parseSettings(deps.fs.read(file).text, file));
+    if (node !== null) return node;
+  }
+  return null;
+}
 
 export interface MissingHookFile {
   scope: InstallScope;

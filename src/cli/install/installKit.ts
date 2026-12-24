@@ -26,7 +26,7 @@ export const DIST = path.join('D:', 'tools', 'agent-hub', 'dist');
 export const STATE = path.join('C:', 'Users', 'me', '.claude.json');
 
 export function fakeDeps(
-  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; answer?: NodeAnswer; ignored?: boolean; version?: RunResult; gone?: string[]; build?: ServerBuild } = {},
+  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; answer?: NodeAnswer | ((command: string) => NodeAnswer); ignored?: boolean; version?: RunResult; gone?: string[]; build?: ServerBuild } = {},
 ) {
   const files = new Map<string, { text: string; mtimeMs: number }>();
   let tick = 1;
@@ -56,7 +56,7 @@ export function fakeDeps(
     node: NodeCommand.parse(opts.node ?? NODE),
     askNode: (command) => {
       asked.push(command);
-      return opts.answer ?? { kind: 'node', version: NodeVersion.parse('24.18.0'), real: command === 'node' ? NODE : command };
+      return (typeof opts.answer === 'function' ? opts.answer(command) : opts.answer) ?? { kind: 'node', version: NodeVersion.parse('24.18.0'), real: command === 'node' ? NODE : command };
     },
     distDir: DIST,
     installedBuild: () => opts.build ?? null,

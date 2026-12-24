@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { NodeVersion } from '../../core/schemas';
 import type { NodeAnswer } from './askNode';
 import { makeStatus } from '../commands/status';
-import { DIST, NODE, USER, fakeDeps, inRepo, install, mcp, run } from './installKit';
+import { DIST, LOCAL, NODE, USER, fakeDeps, inRepo, install, mcp, run } from './installKit';
 
 const LINK = 'C:\\Users\\me\\scoop\\apps\\nodejs\\current\\node.exe';
 const REAL = 'C:\\Users\\me\\scoop\\apps\\nodejs\\24.18.0\\node.exe';
@@ -33,19 +33,117 @@ describe('what is recorded, in the hooks and the MCP entry', () => {
     expect(r.out).toContain(line);
   });
 
-  it('--node is not remembered: the next plain install records the default again', async () => {
-    const f = fakeDeps();
-    await install(f, '--node', 'node');
-    await install(f);
-    expect(recorded(f.json(USER))).toEqual([NODE]);
-  });
-
   it('a dry run checks the Node too, and changes nothing', async () => {
     const f = fakeDeps();
     const r = await install(f, '--dry-run', '--node', 'node');
     expect(r.out).toContain('claude mcp add --scope user agent-hub -- node ');
     expect(f.asked).toEqual(['node']);
     expect(f.files.size + f.calls.length).toBe(0);
+  });
+});
+
+describe('an install without --node, after an earlier one', () => {
+  const answers = (over: Record<string, NodeAnswer>) => (command: string) => over[command] ?? node('24.18.0', command === 'node' ? NODE : command);
+  /** `first` was installed; then `over` became true, and a plain install ran. */
+  const again = async (first: string[], over: Record<string, NodeAnswer> = {}, ...argv: string[]) => {
+    const now: Record<string, NodeAnswer> = {};
+    const f = fakeDeps({ answer: (command) => answers(now)(command) });
+    await install(f, ...first);
+    Object.assign(now, over);
+    f.asked.length = f.calls.length = 0;
+    return { f, before: f.files.get(USER), out: (await install(f, ...argv)).out };
+  };
+
+  it.each<[string, string]>([
+    ['the bare word', 'node'],
+    ['a link', LINK],
+    ['one version', REAL],
+  ])('keeps %s that --node recorded, in the hooks and the MCP entry', async (_name, command) => {
+    const { f, before, out } = await again(['--node', command]);
+    expect(f.files.get(USER)).toBe(before); // not even rewritten
+    expect(f.calls).toContainEqual(mcp('add', 'user', command));
+    expect(f.asked).toEqual([command]);
+    expect(out).toContain('kept from the earlier install');
+  });
+
+  it('names the running Node only when the kept one is another', async () => {
+    expect((await again(['--node', REAL])).out).toContain(`kept from the earlier install; to use the one running this install: --node "${NODE}"`);
+    expect((await again(['--node', LINK], { [LINK]: node('24.18.0', NODE) })).out).toMatch(/kept from the earlier install$/m);
+  });
+
+  it('says nothing when the default was recorded', async () => {
+    const { f, out } = await again([]);
+    expect(f.asked).toEqual([NODE]);
+    expect(out).not.toContain('earlier install');
+  });
+
+  it.each<[string, string, NodeAnswer, string]>([
+    ['gone', LINK, { kind: 'absent' }, `There is no file ${LINK}.`],
+    ['too old', LINK, node('22.1.0', REAL), `${LINK} is Node 22.1.0 here`],
+    ['no longer on PATH', 'node', { kind: 'absent' }, 'There is no node on PATH here.'],
+    ['a launcher now', 'node', { kind: 'launcher' }, 'The node on PATH is a launcher'],
+    ['broken', LINK, { kind: 'broken', why: 'EACCES' }, `${LINK} didn't answer like Node (EACCES).`],
+  ])('%s: records the running Node instead, and says why', async (_name, command, answer, why) => {
+    const { f, out } = await again(['--node', command], { [command]: answer });
+    expect(recorded(f.json(USER))).toEqual([NODE]);
+    expect(f.calls).toContainEqual(mcp('add', 'user', NODE));
+    expect(out).toContain(`replaces the earlier install's Node: ${why}`);
+  });
+
+  it('a recorded name we never write (edited by hand) is replaced without running it', async () => {
+    const f = fakeDeps();
+    await install(f, '--node', 'node');
+    f.seed(USER, JSON.stringify(f.json(USER)).replaceAll('"command":"node"', '"command":"node.exe"'));
+    f.asked.length = 0;
+    const { out } = await install(f);
+    expect(out).toContain('replaces the earlier install\'s Node: node.exe is neither "node" nor a full path.');
+    expect(f.asked).toEqual([NODE]);
+    expect(recorded(f.json(USER))).toEqual([NODE]);
+  });
+
+  it('the earlier one and the running one both fail: refused, nothing changed', async () => {
+    const now: Record<string, NodeAnswer> = {};
+    const f = fakeDeps({ answer: (command) => answers(now)(command) });
+    await install(f, '--node', LINK);
+    const before = f.files.get(USER);
+    Object.assign(now, { [LINK]: { kind: 'absent' }, [NODE]: { kind: 'broken', why: 'EACCES' } });
+    f.calls.length = 0;
+    await expect(install(f)).rejects.toMatchObject({ code: 'EXTERNAL_FAILED' });
+    expect(f.files.get(USER)).toBe(before);
+    expect(f.calls).toEqual([]);
+  });
+
+  it('--node wins over the earlier one', async () => {
+    const { f, out } = await again(['--node', LINK], {}, '--node', NODE);
+    expect(recorded(f.json(USER))).toEqual([NODE]);
+    expect(f.asked).toEqual([NODE]);
+    expect(out).not.toContain('earlier install');
+  });
+
+  it('a --node that will not do: leaving it out would keep the earlier one', async () => {
+    await expect(again(['--node', LINK], { [REAL]: { kind: 'absent' } }, '--node', REAL)).rejects.toThrow(`Leave out --node to keep ${LINK}`);
+    await expect(again(['--node', LINK], { [LINK]: { kind: 'absent' } }, '--node', LINK)).rejects.toThrow(`Leave out --node to record ${NODE}`);
+  });
+
+  it('a move to another scope keeps it; the target scope\'s own comes first', async () => {
+    const { f } = await again(['--node', LINK], {}, '--scope', 'local');
+    expect(recorded(f.json(LOCAL))).toEqual([LINK]);
+    expect(f.files.has(USER)).toBe(false);
+
+    const g = fakeDeps();
+    await install(g, '--scope', 'local', '--node', LINK);
+    const local = g.json(LOCAL);
+    await install(g, '--node', REAL);
+    g.seed(LOCAL, local); // both scopes have hooks now
+    await install(g);
+    expect(recorded(g.json(USER))).toEqual([REAL]);
+  });
+
+  it('a dry run shows it too', async () => {
+    const { f, before, out } = await again(['--node', LINK], {}, '--dry-run');
+    expect(out).toContain('kept from the earlier install');
+    expect(f.files.get(USER)).toBe(before);
+    expect(f.calls).toEqual([]);
   });
 });
 

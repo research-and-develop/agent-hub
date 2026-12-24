@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseSettings, recordedFiles, withOurHooks } from './install';
+import { parseSettings, recordedFiles, recordedNode, withOurHooks } from './install';
 import { ALLOW_RULE, withAllowRule, withoutAllowRule } from './permissions';
 
 const theirs = () => ({
@@ -51,6 +51,20 @@ describe('parseSettings: permissions we could not edit safely', () => {
   it.each(['{"permissions": []}', '{"permissions": "all"}', '{"permissions": {"allow": "x"}}'])('refuses %s', (text) => {
     expect(() => parseSettings(text, 'f.json')).toThrow(/f\.json: "permissions" isn't in the shape Claude Code uses.*nothing was changed/);
   });
+});
+
+describe('recordedNode', () => {
+  const cmd = { node: 'C:\\Program Files\\nodejs\\node.exe', hookJs: 'D:\\tools\\agent-hub\\dist\\hook.js' };
+  const other = { type: 'command', command: 'C:\\other\\node.exe', args: ['D:\\x\\theirs.js'] };
+  it.each([[cmd.node], ['node']])('%s, as recorded, whatever other hooks run', (node) => {
+    expect(recordedNode(withOurHooks({ hooks: { SessionStart: [{ hooks: [other] }] } }, { ...cmd, node }).settings)).toBe(node);
+  });
+
+  it.each([
+    ['no hooks', {}],
+    ['only someone else\'s', { hooks: { Stop: [{ hooks: [other] }] } }],
+    ['a shell-form command', { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node D:/x/hook.js claude stop' }] }] } }],
+  ])('%s: null', (_name, settings) => expect(recordedNode(settings)).toBeNull());
 });
 
 describe('recordedFiles', () => {

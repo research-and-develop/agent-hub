@@ -58,8 +58,9 @@ reaches every open agent session on the machine. No uninstall is needed.
 - **`npm run update:live`** does all of it and stops at the first failure: type
   check, build, `hub status` (migrates the DB and names the sessions to
   restart), `hub install claude` (adds hooks a new version brings). It installs
-  with the defaults; pass opt-outs, a scope or `--node` along, since they aren't
-  remembered: `npm run update:live -- --no-doorbell`. It doesn't run the tests.
+  with the defaults; pass opt-outs or a scope along, since they aren't
+  remembered: `npm run update:live -- --no-doorbell`. Only the recorded Node is
+  kept ([which Node](claude-code-adapter.md#which-node)). It doesn't run the tests.
 - **`npm run build` alone** is enough when only hook or CLI code changed. It
   compiles in memory and then renames the new files over the old ones
   (`scripts/replaceFiles.ts`), so a failed build leaves the working files live

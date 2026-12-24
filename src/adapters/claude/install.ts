@@ -112,17 +112,27 @@ export function isOurHook(entry: unknown): boolean {
   return `${command} ${args}`.replace(/\\/g, '/').replace(/["']/g, '').includes(OURS);
 }
 
-/** The absolute paths our exec-form hooks run: the node executable (not a bare `node`) and hook.js, each once. */
-export function recordedFiles(settings: JsonObject): string[] {
+/** What our exec-form hooks run, one per hook: the Node and hook.js, as written in the file. */
+function ourCommands(settings: JsonObject): { node: unknown; hookJs: unknown }[] {
   const hooks = HooksShape.safeParse(settings.hooks);
   if (!hooks.success) return [];
-  const files = Object.values(hooks.data)
+  return Object.values(hooks.data)
     .flat()
     .flatMap((group) => group.hooks)
-    .filter((h): h is JsonObject => isObject(h) && isOurHook(h) && Array.isArray(h.args))
-    .flatMap((h) => [h.command, Array.isArray(h.args) ? h.args[0] : undefined])
+    .flatMap((h) => (isObject(h) && isOurHook(h) && Array.isArray(h.args) ? [{ node: h.command, hookJs: h.args[0] as unknown }] : []));
+}
+
+/** The absolute paths our exec-form hooks run: the node executable (not a bare `node`) and hook.js, each once. */
+export function recordedFiles(settings: JsonObject): string[] {
+  const files = ourCommands(settings)
+    .flatMap((c) => [c.node, c.hookJs])
     .filter((f): f is string => typeof f === 'string' && path.isAbsolute(f));
   return [...new Set(files)];
+}
+
+/** The Node our hooks run with, as written in the file (install gives them all the same one); null without hooks of ours. */
+export function recordedNode(settings: JsonObject): string | null {
+  return ourCommands(settings).map((c) => c.node).find((n): n is string => typeof n === 'string') ?? null;
 }
 
 export interface SettingsEdit {
