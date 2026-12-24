@@ -1,7 +1,7 @@
 ---
 type: reference
 title: Claude Code adapter
-updated: 2026-12-23
+updated: 2026-12-24
 scope: [adapters, claude-code, hooks, delivery, cli, install]
 related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub]
 ---
@@ -25,7 +25,7 @@ each measured fact are in the
 
 ### Install
 
-`hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run]`
+`hub install claude [--scope user|local|project] [--node node|<path>] [--no-doorbell] [--no-allow] [--dry-run]`
 adds the MCP server, the hooks and an allow rule for one scope (default `user`).
 `user` works from any folder; the other two must run inside the repo.
 
@@ -47,10 +47,9 @@ The hooks it adds, one group each:
 | `Stop` | `doorbell` | | 24 h, `async`, `asyncRewake` | idle wake |
 | `SessionStart` | `start-doorbell` | | 24 h, `async`, `asyncRewake` | idle wake before the first turn |
 
-- **Exec form.** Each entry is `{type: "command", command: <abs node.exe>, args: [<abs dist/hook.js>, "claude", <event>]}`.
-  `node.exe` is the real executable (`process.execPath` at install), not a
-  Volta or nvm shim. Without a shim between them, the hook's parent process is
-  Claude Code itself.
+- **Exec form.** Each entry is `{type: "command", command: <node>, args: [<abs dist/hook.js>, "claude", <event>]}`.
+  `<node>` is the Node chosen at install ([Which Node](#which-node)). Nothing
+  sits between the two, so the hook's parent process is Claude Code itself.
 - **The allow rule** is `mcp__agent-hub` in `permissions.allow`: every hub tool
   runs without an approval prompt (verified 2.1.353, and live in manual mode on
   2.1.355, 2026-12-22). A `deny` rule still wins, so a repo can switch off a hub
@@ -65,8 +64,9 @@ The hooks it adds, one group each:
   be read, the doorbell is left out and install prints why. An older Claude Code
   might run the hook synchronously, and then every session start and turn end
   would block until its time limit. `--no-doorbell` leaves it out without a note.
-- **Order of steps:** parse every settings file involved (any it can't edit
-  safely is refused, and nothing changes); print the plan (`--dry-run` stops
+- **Order of steps:** run the chosen Node once and parse every settings file
+  involved (a Node that won't do, or a file it can't edit safely, is refused, and
+  nothing changes); print the plan (`--dry-run` stops
   here); `claude mcp remove`, then `claude mcp add`; write the hooks and the
   allow rule (if that fails, the MCP entry is removed again); then clean the other scopes. If
   `claude` isn't on PATH, nothing is written and the commands to run are
@@ -75,8 +75,8 @@ The hooks it adds, one group each:
   `.bak`.
 - **Install prints warnings for:** a `local` settings file that isn't
   git-ignored; a linked worktree (a local install covers only that worktree);
-  `--scope project`, which commits absolute paths and the allow rule; the Node
-  version `node.exe` belongs to (remove that version and the hooks break);
+  `--scope project`, which commits absolute paths and the allow rule; a Node
+  that could go away or change later ([Which Node](#which-node));
   existing hooks whose `hook.js` or `node.exe` is gone (`hub status` reports
   those too); and, for a `user` install, other projects that still have a `local`
   one, where the hooks could run twice. It prints the command that removes it.
@@ -86,6 +86,38 @@ The hooks it adds, one group each:
   first, then `claude mcp remove` for each scope. `--scope <scope>` removes one
   scope only: use it to clear a project's leftover `local` install, because plain
   uninstall would remove the `user` one too.
+
+### Which Node
+
+The hooks and the MCP entry record the same Node. The hub needs Node 24 or later
+(`MIN_NODE_MAJOR`), also in a project that uses an older one.
+
+| Install with | Records | Good for |
+| --- | --- | --- |
+| no option | the Node running the install, links resolved | almost everyone |
+| `--node node` | `node`, looked up on PATH at every start | a PATH whose Node is always 24 or later |
+| `--node <full path>` | that path exactly as given | a link meant to survive upgrades: Scoop's `apps\nodejs\current\node.exe`, fnm's `aliases\default\node.exe` |
+
+- **Links are resolved by default** because a version manager moves them: fnm
+  repoints a shell's own link on `fnm use`, and NVM for Windows has one link for
+  the whole machine. A recorded link would take the hub along to an older Node.
+- **Install runs the chosen Node once,** in a dry run too. It refuses one that is
+  missing, older than 24, or started by a launcher such as Volta's `node`: the
+  MCP server's parent would then be the launcher, and hooks couldn't find their
+  session.
+- **When the recorded version is removed,** the hooks and the MCP server stop
+  until you re-run `hub install claude`. `hub status` reports a recorded file
+  that is gone. It can't check a bare `node`.
+- **When a `--node` choice leads to an older Node later,** the hub is off in that
+  session and nothing breaks. SessionStart tells the user in one line
+  (`systemMessage`), the other hooks do nothing, and the MCP server exits with the
+  same line in its log.
+- **Checked** on Claude Code 2.1.358 (2026-12-24): a bare `node` and a path
+  through a junction both work for the hooks and for the MCP server, whose parent
+  is Claude Code either way. A `node.exe` in the project folder isn't picked up instead
+  (Claude Code sets `NoDefaultCurrentDirectoryInExePath`). Node 18, 20 and 22 give
+  the one line. No version manager was installed here: what this section says
+  about them comes from their source code and docs.
 
 ### How a session joins
 
@@ -291,8 +323,8 @@ harnesses and for use by hand. It never takes the slot.
   it.
 - **Claude Code ends a turn after 8 consecutive Stop blocks**, and H3 holds at
   most once per question set.
-- **A Node version change** breaks the absolute `node.exe` path. Re-run
-  `hub install claude`.
+- **Removing the recorded Node version** stops the hooks and the MCP server.
+  Re-run `hub install claude` ([Which Node](#which-node)).
 - **Measured hook cost** (`npm run bench:hook`, 2026-12-21, i7-12800H): bare
   node 33 ms, hook with a hub DB 67 ms median. An Edit pays two hooks (Pre and
   Post), every other tool one. It varies with the machine's load: with 20 MCP
@@ -313,7 +345,8 @@ harnesses and for use by hand. It never takes the slot.
   `messages/cursors.ts`, `messages/wake.ts`, `messages/doorbellWake.ts`,
   `claims/gate.ts`, `claims/editPath.ts`, `db/poll.ts`.
 - `src/hook/` (entry of `dist/hook.js`), `src/cli/install/` (install I/O,
-  doorbell gate), `src/cli/commands/install.ts`.
+  doorbell gate, `chooseNode.ts` and `askNode.ts`), `src/cli/commands/install.ts`,
+  `src/core/nodeVersion.ts` (the oldest Node, and the line an older one prints).
 - Recorded payloads: `src/adapters/claude/fixtures/<version>/`, replayed by
   `src/hook/run.test.ts`. The doorbell's tests: `events/doorbell*.test.ts`
   with `doorbellKit.ts`.

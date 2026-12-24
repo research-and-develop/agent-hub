@@ -3,7 +3,7 @@ type: plan
 title: Codex adapter
 status: active
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 scope: [adapters, codex, hooks, delivery, mcp, cli, install]
 related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, claude-code-adapter]
 ---
@@ -187,7 +187,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   | `PostToolUse` | `*` | `turn_id`, `tool_name` |
   | `Stop` | | `turn_id`, `stop_hook_active` |
 
-- **MCP entry** `[mcp_servers.agent-hub]`, the keys that are ours: `command`; `args`
+- **MCP entry** `[mcp_servers.agent-hub]`, the keys that are ours: `command`, the Node chosen as for
+  Claude Code ([Which Node](../../claude-code-adapter.md#which-node)); `args`
   (`mcp.js`, plus `--no-wake` for `--no-doorbell`); `tool_timeout_sec = 150` (E18);
   `env_vars` with `CODEX_HOME`, `CODEX_SQLITE_HOME`, `AGENT_HUB_DB`,
   `AGENT_HUB_LOG_LEVEL`, `AGENT_HUB_AUTO_REGISTER`, `AGENT_HUB_RETENTION_DAYS` (E7);
@@ -422,12 +423,17 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **Depends on:** H1
 - **Files:** `src/adapters/codex/install.ts` (+test), `src/cli/install/codex/`
   (new: `appServer.ts`, `run.ts`, tests), `src/cli/commands/{install,agents,status}.ts` (+tests),
-  `src/core/agents/list.ts` (+test), `src/cli/install/deps.ts`, `src/cli/main.ts`
+  `src/core/agents/list.ts` (+test), `src/cli/install/{deps,chooseNode}.ts` (+test), `src/cli/main.ts`
 - **Steps:**
   - User scope only; another `--scope` is refused with the reason. `$CODEX_HOME`, else
     `~/.codex`.
   - Version from `codex --version`. Below 0.179.0 or unreadable: MCP server only, say
     why, and remove hook entries of ours that are already there (E20).
+  - **Which Node:** the same rule and the same `--node` as `hub install claude`, through `chooseNode`.
+    Its texts name Claude Code and `hub install claude`: give it the agent. A launcher is refused
+    here too, to keep one rule, although nothing for Codex reads the parent pid (E6).
+    Not known yet: whose PATH finds a bare `node` when the shared process (E6) starts the
+    server. Ask the real Codex, and say it in the note that `--node node` prints.
   - Order: parse `hooks.json` (refuse what can't be edited safely); print the plan
     (`--dry-run` stops); write the MCP keys that are ours with `config/batchWrite`
     through a short-lived `codex app-server`, leaving the entry's other keys alone;
@@ -453,8 +459,9 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   entries (a golden file, C6), with `--no-allow` and with `--no-doorbell`; a foreign
   hook before, between and after ours keeps its position through install, re-install
   and uninstall; re-install changes no byte; a user's own `env` in our entry survives;
-  `--dry-run`, an old version, no `codex` and a refused scope each write nothing they
-  shouldn't; each warning above appears; a failed second write restores the first; no
+  `--dry-run`, an old version, no `codex`, a refused scope and a refused Node each write nothing they
+  shouldn't; `command` is the resolved Node, or `--node`'s value as given;
+  each warning above appears; a failed second write restores the first; no
   code path writes `trusted_hash`; `hub status` names unapproved hooks and still works
   when `codex` is missing or hangs; `hub agents` flags the Codex row and a Claude row
   reads as before. Real Codex through F0's script: a comment in `config.toml` survives.
@@ -526,6 +533,8 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - A wake before an interrupt is delayed, not lost. The review feared a loss; Codex says otherwise.
   - Decision 3 also covers `/new` and `/clear`: confirmed by the user the same day.
   The author re-read these edits; no outside review followed them.
+- **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
+  author's own pass only: it turned up the open PATH question in I1.
 - **Verdict:** **H1 can start** (F2 is done); then H2, H3 and I1. No question to the user is open.
 
 ## Risk register

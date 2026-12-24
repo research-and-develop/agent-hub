@@ -71,7 +71,7 @@ scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js)
   re-install: `npm run update:live` · Type check: `npm run ts-check` · Tests: `npm test`
 - Run: `node dist/mcp.js` (stdio MCP server, one per agent session) ·
   `node dist/hub.js status | agents [--scope all|project] | who-owns <target> | wait [--agent <name>] |
-  install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run] |
+  install claude [--scope user|local|project] [--node node|<path>] [--no-doorbell] [--no-allow] [--dry-run] |
   uninstall claude [--scope user|local|project] [--dry-run]`
 - Use **npm**, never pnpm/yarn.
 

@@ -4,8 +4,8 @@
  *
  * - hooks and the Bash tool get `CLAUDE_PID`;
  * - the MCP server doesn't, but Claude Code spawns it directly, so its parent
- *   is Claude Code. That holds only without a shim in between, which is why
- *   `hub install claude` records the absolute `node.exe`.
+ *   is Claude Code. That holds only without a launcher in between, which is
+ *   why `hub install claude` refuses a `node` that is one (Volta's).
  *
  * Pure: env and ppid are arguments.
  */

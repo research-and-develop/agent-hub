@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
 import { HubError, isHubError } from '../errors';
 import type { Logger } from '../log';
@@ -27,6 +27,12 @@ export type DbOpener = (file: string, log: Logger) => DatabaseSync | null;
 /** Tries for the first open of a new file: sessions starting together race on the WAL switch. */
 export const FIRST_OPEN_TRIES = 5;
 
+/**
+ * Loaded on use, never imported: an older Node has no node:sqlite, and an
+ * import of it would crash before the entry can say so (../nodeVersion.ts).
+ */
+const openFile = (file: string): DatabaseSync => new (process.getBuiltinModule('node:sqlite').DatabaseSync)(file);
+
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const isBusy = (e: unknown) => e instanceof Error && 'errcode' in e && (e.errcode === 5 || e.errcode === 6); // SQLITE_BUSY, SQLITE_LOCKED
 const reason = (e: unknown) => (e instanceof Error ? ('code' in e && typeof e.code === 'string' ? `${e.code}: ` : '') + e.message : String(e));
@@ -40,7 +46,7 @@ function unavailable(what: string, where: string, e: unknown): HubError {
 }
 
 function connect(file: string, inMemory: boolean): DatabaseSync {
-  const db = new DatabaseSync(file);
+  const db = openFile(file);
   try {
     db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     if (!inMemory) {
@@ -102,7 +108,7 @@ export function openForHook(file: string, log: Logger): DatabaseSync | null {
   }
   let db: DatabaseSync | undefined;
   try {
-    db = new DatabaseSync(file);
+    db = openFile(file);
     db.exec(`PRAGMA busy_timeout = ${HOOK_BUSY_TIMEOUT_MS}`);
     db.exec('PRAGMA synchronous = NORMAL');
     db.exec('PRAGMA foreign_keys = ON');

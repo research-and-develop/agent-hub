@@ -7,6 +7,7 @@ export * from './fsPath';
 export * from './git';
 export * from './ids';
 export * from './inputs';
+export * from './node';
 export * from './parse';
 export * from './repoPath';
 export * from './sqlite';

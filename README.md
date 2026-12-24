@@ -41,7 +41,7 @@ you have unread messages.
 ### CLI
 
 `hub status`, `hub agents [--scope all|project]`, `hub who-owns <target>`,
-`hub install claude [--scope user|local|project] [--no-doorbell] [--no-allow] [--dry-run]`,
+`hub install claude [--scope user|local|project] [--node node|<path>] [--no-doorbell] [--no-allow] [--dry-run]`,
 `hub uninstall claude [--scope user|local|project] [--dry-run]`, and
 `hub wait [--agent <name>] [--timeout 8h] [--poll 1s]`, the doorbell. An idle
 agent runs it in the background, and it exits when a question for that agent
@@ -63,6 +63,10 @@ once, then restart the sessions. It registers the MCP server and the hooks for
 all your projects and allows every hub tool without a prompt. `--no-allow`
 keeps the prompts, and `--scope local` or `--scope project` installs into the
 current repo only; see [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md).
+With a version manager (fnm, NVM for Windows, Volta), run it with Node 24 or
+later: the hub then uses that Node in every project, also in one pinned to an
+older version. `--node` records another one
+([which Node](docs/claude-code-adapter.md#which-node)).
 After upgrading the hub, run `npm run update:live`: it type checks, builds,
 migrates the DB, names the sessions to restart and re-installs. A failed build
 leaves the working version in place.

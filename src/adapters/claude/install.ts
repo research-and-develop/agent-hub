@@ -8,9 +8,10 @@
  * group and event is left exactly as it was, and a group, event list or the
  * `hooks` object is dropped only when removing ours emptied it.
  *
- * Exec form (F0, 2.1.352): `{type:"command", command:<abs node.exe>,
+ * Exec form (F0, 2.1.352): `{type:"command", command:<node>,
  * args:[<abs hook.js>, "claude", <event>], timeout}` runs node as a direct
- * child of Claude Code, so the hook's ppid is the Claude process. The
+ * child of Claude Code, so the hook's ppid is the Claude process. `<node>` is
+ * an absolute path or the bare `node` (src/cli/install/chooseNode.ts). The
  * doorbell (H4b) is a second group on Stop and on SessionStart, `async` +
  * `asyncRewake` with its own timeout; `--no-doorbell` leaves both out.
  */
@@ -62,7 +63,7 @@ export const plannedHooks = (opts: { doorbell: boolean }): readonly PlannedHook[
   opts.doorbell ? PLANNED_HOOKS : PLANNED_HOOKS.filter((h) => !DOORBELL_HOOKS.includes(h));
 
 export interface HookCommand {
-  /** Absolute node executable (`process.execPath` at install). */
+  /** The Node executable: an absolute path, or `node` (looked up on PATH). */
   node: string;
   /** Absolute path of dist/hook.js. */
   hookJs: string;
@@ -111,7 +112,7 @@ export function isOurHook(entry: unknown): boolean {
   return `${command} ${args}`.replace(/\\/g, '/').replace(/["']/g, '').includes(OURS);
 }
 
-/** The absolute paths our exec-form hooks run: the node executable and hook.js, each once. */
+/** The absolute paths our exec-form hooks run: the node executable (not a bare `node`) and hook.js, each once. */
 export function recordedFiles(settings: JsonObject): string[] {
   const hooks = HooksShape.safeParse(settings.hooks);
   if (!hooks.success) return [];

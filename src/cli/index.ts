@@ -1,4 +1,6 @@
 /** Entry point of dist/hub.js. */
+import '../core/requireNode'; // first: on an older Node nothing below may run
+
 import { createHubContext } from '../core/context';
 import { processIo } from './io';
 import { main } from './main';

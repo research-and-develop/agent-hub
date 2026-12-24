@@ -2,7 +2,8 @@
  * `hub install claude` / `hub uninstall claude`, end to end.
  *
  * Install, in this order, so a failure leaves the old install working:
- *   1. read and parse every settings file involved; any we can't edit
+ *   1. run the Node to record once (chooseNode.ts), read and parse every
+ *      settings file involved; a Node that won't do, or a file we can't edit
  *      safely → refuse, nothing changed;
  *   2. print the plan (`--dry-run` stops here);
  *   3. no `claude` on PATH → print the commands to run, stop, nothing written;
@@ -35,8 +36,9 @@ import {
 import { ALLOW_RULE, withAllowRule, withoutAllowRule, type AllowEdit } from '../../adapters/claude/permissions';
 import type { HubContext } from '../../core/context';
 import { HubError } from '../../core/errors';
-import { InstallScope } from '../../core/schemas';
+import { InstallScope, type NodeCommand } from '../../core/schemas';
 import type { CliIo } from '../io';
+import { chooseNode, type NodeChoice } from './chooseNode';
 import type { InstallDeps } from './deps';
 import { decideDoorbell } from './doorbellGate';
 import { otherLocalInstalls } from './otherInstalls';
@@ -102,12 +104,8 @@ function removeMcp(deps: InstallDeps, exe: string, scope: InstallScope, cwd: str
   }
 }
 
-const VERSIONED_NODE = /[\\/](volta|\.?nvm|nvm4w|fnm|nodenv|\.asdf|scoop[\\/]apps[\\/]nodejs[\\/]\d)/i;
-
-function warnings(io: CliIo, deps: InstallDeps, scope: InstallScope, where: Where, target: string, allow: boolean): void {
-  if (VERSIONED_NODE.test(deps.node)) {
-    io.out(`note: ${deps.node} belongs to one installed Node version; after removing that version, re-run hub install claude.`);
-  }
+function warnings(io: CliIo, deps: InstallDeps, scope: InstallScope, where: Where, target: string, allow: boolean, node: NodeChoice): void {
+  if (node.note) io.out(node.note);
   if (scope === 'local' && where.projectDir !== null) {
     if (!deps.isGitIgnored(where.projectDir, target)) {
       io.out(`warning: ${path.relative(where.projectDir, target)} is not git-ignored; it holds this machine's paths, so add it to .gitignore.`);
@@ -117,7 +115,8 @@ function warnings(io: CliIo, deps: InstallDeps, scope: InstallScope, where: Wher
     }
   }
   if (scope === 'project') {
-    io.out(`warning: --scope project commits absolute paths (${deps.node}, ${deps.distDir}); every machine using this repo needs them at the same place.`);
+    const paths = [node.command, deps.distDir].filter((p) => path.isAbsolute(p)).join(', ');
+    io.out(`warning: --scope project commits absolute paths (${paths}); every machine using this repo needs them at the same place.`);
     if (allow) io.out('warning: the allow rule is committed too: hub tools run without a prompt for everyone who uses this repo. --no-allow leaves it out.');
   }
 }
@@ -144,7 +143,7 @@ export function runInstall(
   ctx: HubContext,
   io: CliIo,
   deps: InstallDeps,
-  opts: { scope: InstallScope; dryRun: boolean; doorbell: boolean; allow: boolean },
+  opts: { scope: InstallScope; node: NodeCommand | null; dryRun: boolean; doorbell: boolean; allow: boolean },
 ): number {
   const { scope } = opts;
   const { hookJs, mcpJs } = hubFiles(deps);
@@ -157,7 +156,9 @@ export function runInstall(
   const cwd = where.projectDir ?? ctx.cwd;
   const exe = deps.claude.locate();
   const bell = decideDoorbell(deps, exe, cwd, opts.doorbell);
-  const cmd = { node: deps.node, hookJs };
+  const node = chooseNode(deps, cwd, opts.node);
+  const cmd = { node: node.command, hookJs };
+  const addMcp = mcpAddArgs(scope, node.command, mcpJs);
   const targetEdit = planFile(deps, scope, target, adding(cmd, plannedHooks({ doorbell: bell.doorbell }), opts.allow));
   const gone = missingHookFiles(deps, dirs);
   const others = ALL_SCOPES.filter((s) => s !== scope).flatMap((s) => {
@@ -166,8 +167,8 @@ export function runInstall(
   });
 
   io.out(`hub install claude --scope ${scope}${opts.dryRun ? ' (dry run: nothing is changed)' : ''}`);
-  io.out(`  node:  ${deps.node}`);
-  io.out(`  mcp:   ${shown(mcpAddArgs(scope, deps.node, mcpJs))}`);
+  io.out(`  node:  ${node.shown}`);
+  io.out(`  mcp:   ${shown(addMcp)}`);
   io.out(`  hooks: ${summary(targetEdit)}${bell.doorbell ? ' (with the doorbell)' : ' (no doorbell)'}`);
   io.out(
     opts.allow
@@ -185,15 +186,15 @@ export function runInstall(
 
   if (exe === null) {
     io.err('hub install: the claude CLI is not on PATH, so nothing was changed. Install Claude Code, or add the MCP server yourself:');
-    io.err(`  ${shown(mcpAddArgs(scope, deps.node, mcpJs))}`);
+    io.err(`  ${shown(addMcp)}`);
     io.err('then re-run hub install claude to write the hooks.');
     return 1;
   }
 
   removeMcp(deps, exe, scope, cwd);
-  const added = deps.claude.run(exe, mcpAddArgs(scope, deps.node, mcpJs), cwd);
+  const added = deps.claude.run(exe, addMcp, cwd);
   if (added.status !== 0) {
-    throw new HubError('EXTERNAL_FAILED', `${shown(mcpAddArgs(scope, deps.node, mcpJs))} failed (exit ${added.status}): ${added.output}. Nothing else was changed.`);
+    throw new HubError('EXTERNAL_FAILED', `${shown(addMcp)} failed (exit ${added.status}): ${added.output}. Nothing else was changed.`);
   }
   try {
     applyFile(deps, targetEdit);
@@ -211,7 +212,7 @@ export function runInstall(
       io.err(`warning: couldn't remove the old --scope ${f.scope} install (${e instanceof Error ? e.message : String(e)}); run hub uninstall claude, then install again.`);
     }
   }
-  warnings(io, deps, scope, where, target, opts.allow);
+  warnings(io, deps, scope, where, target, opts.allow, node);
   nameOtherInstalls(io, deps, scope, where.projectDir);
   io.out('Installed. Restart running Claude Code sessions here to load the hooks and the agent-hub MCP server.');
   return 0;

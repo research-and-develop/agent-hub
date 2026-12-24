@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 
-const isFile = (p: string) => {
+export const isFile = (p: string) => {
   try {
     return statSync(p).isFile();
   } catch {

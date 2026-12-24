@@ -3,6 +3,8 @@
  * process; all of them share the machine's hub DB file. stdout is the protocol
  * channel, so this file (and everything it imports) logs to stderr only.
  */
+import '../core/requireNode'; // first: on an older Node nothing below may run
+
 import { fileURLToPath } from 'node:url';
 
 import { serverBuildOf } from '../core/build';

@@ -8,6 +8,8 @@
  * stderr is exactly the wake text and the code is 2. Log lines are held
  * until the end and dropped on a wake. The code is assigned last.
  */
+import './requireNode'; // first: on an older Node nothing below may run
+
 import { createLogger } from '../core/log';
 import { Pid } from '../core/schemas';
 import { createHookContext } from '../adapters/shared/hookContext';

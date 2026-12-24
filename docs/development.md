@@ -58,7 +58,7 @@ reaches every open agent session on the machine. No uninstall is needed.
 - **`npm run update:live`** does all of it and stops at the first failure: type
   check, build, `hub status` (migrates the DB and names the sessions to
   restart), `hub install claude` (adds hooks a new version brings). It installs
-  with the defaults; pass opt-outs or a scope along, since they aren't
+  with the defaults; pass opt-outs, a scope or `--node` along, since they aren't
   remembered: `npm run update:live -- --no-doorbell`. It doesn't run the tests.
 - **`npm run build` alone** is enough when only hook or CLI code changed. It
   compiles in memory and then renames the new files over the old ones
@@ -114,6 +114,11 @@ reaches every open agent session on the machine. No uninstall is needed.
   real MCP servers on the bench DB and times `hub_list_agents` with 30 live
   agents. Compare builds in alternating runs: the same hook has measured 67 to
   173 ms median on this machine, moving with bare node.
+- **All three entries must still start on a Node that is too old,** to say so in
+  one line (`core/nodeVersion.ts`). Each imports its `requireNode` before anything
+  else, `scripts/bundle.ts` lowers the syntax to Node 18, and `node:sqlite` is
+  loaded on use in `core/db/open.ts`: import only its types. Guard:
+  `scripts/bundle.test.ts`, which runs the real bundles.
 - Each event's recorded payload has its expected output beside it
   (`fixtures/<version>/<name>.expected.json`, `null` = no output), replayed by
   `src/hook/run.test.ts`.

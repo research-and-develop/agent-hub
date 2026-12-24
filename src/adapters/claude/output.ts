@@ -12,6 +12,9 @@ export const addContext = (event: ContextEvent, text: string): HookOutput => ({
   hookSpecificOutput: { hookEventName: event, additionalContext: text },
 });
 
+/** SessionStart: a line for the user; the model doesn't see it. Some other events drop it (docs read 2026-12-24). */
+export const tellUser = (text: string): HookOutput => ({ systemMessage: text });
+
 /** Stop: keep the turn going, with `reason` shown to the model. */
 export const blockStop = (reason: string): HookOutput => ({ decision: 'block', reason });
 

@@ -25,6 +25,12 @@ export const processHookIo: HookIo = {
   },
 };
 
+/** For a check before anything else runs: the answer, if there is one, written synchronously; then exit 0. */
+export function answerAndExit(json: string | null): never {
+  if (json !== null) writeSync(1, json + '\n');
+  process.exit(0);
+}
+
 /** At most this many log lines are kept for the end of a (long-running) hook. */
 export const HELD_LOG_LINES = 200;
 
