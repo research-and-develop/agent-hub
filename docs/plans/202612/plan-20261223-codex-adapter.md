@@ -11,8 +11,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phase 0 is done (F0 to F3); **H1 is next**, not started. Until H1 to H3 and I1 are done, a Codex session
-> gets the hub tools and an identity of its own, but no hooks, no wake and no installer. Reviewed three times. The mechanism
+> Phase 0 and H1 are done; **H2, H3 and I1 are next** and may run in parallel. Until they are done, a Codex session
+> gets the hub tools and an identity of its own; its hooks work on the server's side, but nothing installs them, and there is no edit gate and no wake. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -95,6 +95,10 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E40 | A queued message fires `UserPromptSubmit` with a new turn id, like a typed one | F0 script (`wake`), TUI |
 | E41 | A message queued after an interrupt, or during a turn that is then interrupted, does not start (13 s watched). It ran within 0.1 s after the next normal turn ended | F0 script (`wake`) |
 | E42 | A thread its only client has left runs a queued message like any idle one (9.5 s without the shared process) | F0 script (`wake`) |
+| E43 | Codex has thread names, but a hook neither gets nor sets one: no field of any hook's input or answer holds it, nor does `_meta`. `thread/name/set` and `thread/read` on `codex app-server` work from another process too (100 ms to start one), and a name is in `$CODEX_HOME/session_index.jsonl` about 20 ms after it is set. A fork takes its parent's name. **The TUI saves the titles it generates in the same place**, and nothing marks them | F0 script (`names`) + source (`hooks/schema/generated/`, `tui/src/app/thread_title.rs`) |
+| E44 | Codex refuses a whole hook answer over one field it doesn't know | source (`output_parser.rs`) |
+| E45 | The reason of a held `Stop` reaches the model as a **user** message | F0 script (`hub`) |
+| E46 | 0.179.0 also has the hook events `Interrupt` and `SessionEnd` (and `SubagentStop`), not tried yet | source |
 
 ## Key contracts
 
@@ -143,7 +147,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Foundations | F0–F3 | `[x]` |
-| 1 | Delivery and gate | H1–H3 | `[ ]` |
+| 1 | Delivery and gate | H1–H3 | `[/]` H1 done |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
 
@@ -323,7 +327,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
 ## Phase 1 — Delivery and gate
 
-### `[ ]` H1 — Dispatch, orientation, digest, hold
+### `[x]` H1 — Dispatch, orientation, digest, hold
 - **Depends on:** F0, F1, F2
 - **Files:** `src/adapters/codex/{payloads,dispatch,output,capabilities}.ts` (+tests),
   `src/adapters/codex/codexCli.ts` (+test: find and run `codex`, for H3 and I1),
@@ -356,7 +360,25 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   after the process started still delivers. Launcher table tests: on Windows a `.exe`
   directly, or the native `codex.exe` behind npm's `.cmd` shim, never one an old update left
   behind; elsewhere the file on PATH.
-- **Notes:**
+- **Notes:** done 2026-12-24. Tests: `src/mcp/codexHook.test.ts` (F0's calls through the MCP server; the expected
+  answers are beside the fixtures), `codexCli.test.ts`, `codex.test.ts`. 23 of 24 deliberate faults were caught
+  at first; the test for the last one was added.
+  - **Thread names: not followed** (E43). A name could be read, but not told from a title Codex made up, and for
+    Claude Code a generated title doesn't count as a name either. So a Codex session keeps its default name or its
+    agent's pick. Look again if a later version marks generated titles.
+  - With the real Codex 0.179.0 and the hub's own server (`node scripts/probe-codex/index.ts --only hub`): the
+    orientation and digests from a prompt and from a tool call reached the model, and a turn end was held once.
+  - Cost of a call with nothing to say, over stdio: 1.0 ms median, 1.4 ms p95 (300 calls, i7-12800H); the first call of
+    a turn, which writes, 15 ms.
+  - On a locked hub a call waits twice at most, 1.3 s in all: once for its records, once for its answer. The first
+    call of a process waits once, to join.
+  - A quiet hub still answers `SessionStart`: who the agent is and that nothing waits, as for Claude Code.
+  - **For H2:** `events/editGate.ts` is called for the root and for a subagent, with `me` as whose claims don't block.
+    `pre-tool-use.apply-patch.expected.json` and the subagent's expect no answer until then.
+  - **For H3:** `waker.ts` has the interface and `createHubServer` takes the waker. It hears every hook call of the
+    root (never a subagent's) and every model call of its process. `turnEnded` comes after the turn is recorded, also
+    when the Stop handler failed. `runCodex` tells a timeout from an exit and never rejects.
+    **Before I1 freezes the entries (C6)**, decide whether the waker needs `SessionEnd` or `Interrupt` (E46).
 
 ### `[ ]` H2 — Edit gate for patches
 - **Depends on:** H1
@@ -541,7 +563,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **H1 can start** (F2 is done); then H2, H3 and I1. No question to the user is open.
+- **Verdict:** **H2, H3 and I1 can start** (H1 is done). No question to the user is open.
 
 ## Risk register
 

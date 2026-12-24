@@ -84,6 +84,8 @@ export interface RigOptions {
   config?: string[];
   features?: string[];
   env?: Record<string, string>;
+  /** Give Codex this MCP server and hook tool instead of the logging one, which then sees nothing. */
+  server?: { name: string; script: string; tool: string };
 }
 
 const input: Record<string, string[]> = {
@@ -111,6 +113,7 @@ export class Rig {
     this.env = { ...process.env, CODEX_HOME: this.home, AGENT_HUB_DB: path.join(this.root, 'hub.db'), ...options.env };
     mkdirSync(this.home);
     mkdirSync(this.work);
+    const server = options.server ?? { name: 'probe', script: path.join(here, 'probeServer.ts'), tool: 'hook' };
     const behaviour = path.join(this.root, 'behaviour.json');
     writeFileSync(behaviour, JSON.stringify(options.behaviour ?? {}));
     writeFileSync(this.log, '');
@@ -120,12 +123,12 @@ export class Rig {
       '[analytics]', 'enabled = false',
       '[features]', 'enable_request_compression = false', 'daemon_updates = false', 'plugins = false', 'apps = false', ...(options.features ?? []),
       `[projects.'${this.work.toLowerCase()}']`, 'trust_level = "trusted"',
-      '[mcp_servers.probe]', `command = '${process.execPath}'`, `args = ['${path.join(here, 'probeServer.ts')}', '${this.log}', '${behaviour}']`,
-      'env_vars = ["CODEX_HOME", "PROBE_CLIENT"]', 'default_tools_approval_mode = "approve"', '',
+      `[mcp_servers.${server.name}]`, `command = '${process.execPath}'`, `args = ['${server.script}', '${this.log}', '${behaviour}']`,
+      'env_vars = ["CODEX_HOME", "PROBE_CLIENT", "AGENT_HUB_DB"]', 'default_tools_approval_mode = "approve"', '',
     ].join('\n'));
     const entry = (event: string) => ({
       ...(matcher[event] ? { matcher: matcher[event] } : {}),
-      hooks: [{ type: 'mcp_tool', server: 'probe', tool: 'hook', timeout: options.hookTimeoutS ?? 10, input: Object.fromEntries([['event', event], ...['cwd', 'session_id', ...(input[event] ?? [])].map((k) => [k, `\${${k}}`])]) }],
+      hooks: [{ type: 'mcp_tool', server: server.name, tool: server.tool, timeout: options.hookTimeoutS ?? 10, input: Object.fromEntries([['event', event], ...['cwd', 'session_id', ...(input[event] ?? [])].map((k) => [k, `\${${k}}`])]) }],
     });
     const hooks: Record<string, object[]> = Object.fromEntries((options.events ?? Object.keys(input)).map((e) => [e, [entry(e)]]));
     for (const [event, groups] of Object.entries(options.extraHooks ?? {})) hooks[event] = [...(hooks[event] ?? []), ...groups];

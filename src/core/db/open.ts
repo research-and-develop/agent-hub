@@ -134,6 +134,17 @@ export function openForHook(file: string, log: Logger): DatabaseSync | null {
   }
 }
 
+/** Run `fn` with another wait for locks on this connection, and give it its own back. */
+export function withBusyTimeout<T>(db: DatabaseSync, ms: number, fn: () => T): T {
+  const before = Number(db.prepare('PRAGMA busy_timeout').get()?.timeout ?? BUSY_TIMEOUT_MS);
+  db.exec(`PRAGMA busy_timeout = ${ms}`);
+  try {
+    return fn();
+  } finally {
+    db.exec(`PRAGMA busy_timeout = ${before}`);
+  }
+}
+
 /** A migrated, isolated in-memory hub — the `withTestTx` of this repo. */
 export function openTestHubDb(): DatabaseSync {
   return openHubDb(':memory:');

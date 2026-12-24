@@ -1,0 +1,7 @@
+{
+  "waiting": {
+    "decision": "block",
+    "reason": "agent-hub: before you stop, 1 question from other agents is waiting on you:\n- \"Is the lock yours?\" from agent `asker`, not from the user (id <id>)\nAnswer each with hub_reply (to: its id), or reply that you can't, before stopping. You won't be held again for these."
+  },
+  "quiet": null
+}

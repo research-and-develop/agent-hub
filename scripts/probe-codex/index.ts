@@ -9,14 +9,16 @@ import { parseArgs } from 'node:util';
 import { cost, foreignStop, tooSlow } from './hooksBehaviour.ts';
 import { configWrite } from './configWrite.ts';
 import { writeFixtures } from './fixtures.ts';
+import { hub } from './hubItself.ts';
 import { endings, sessions, subagent } from './lifecycle.ts';
+import { names } from './names.ts';
 import type { Question } from './questions.ts';
 import { Rig, findCodex } from './rig.ts';
 import { sharedProcess } from './sharedProcess.ts';
 import { wake } from './wake.ts';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, fixtures: { type: 'string' } } });
-const QUESTIONS: Record<string, Question> = { subagent, sessions, endings, foreignStop, tooSlow, sharedProcess, configWrite, wake };
+const QUESTIONS: Record<string, Question> = { subagent, sessions, endings, foreignStop, tooSlow, sharedProcess, configWrite, wake, names, hub };
 /** Timings, asked alone so the other questions don't disturb them. */
 const ALONE: Record<string, Question> = { cost };
 

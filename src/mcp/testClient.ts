@@ -5,7 +5,7 @@
  */
 import type { HubContext } from '../core/context';
 import type { CallToolResult, RpcResponse, ToolListing } from './protocol/messages';
-import { createHubServer } from './server';
+import { createHubServer, type HubServerOptions } from './server';
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
@@ -17,8 +17,8 @@ export interface TestClient {
   callTool(name: string, args?: Record<string, unknown>, meta?: Record<string, unknown>): Promise<CallToolResult>;
 }
 
-export async function connectTestClient(ctx: HubContext, clientInfo = { name: 'test', version: '0' }): Promise<TestClient> {
-  const server = createHubServer(ctx);
+export async function connectTestClient(ctx: HubContext, clientInfo = { name: 'test', version: '0' }, options: HubServerOptions = {}): Promise<TestClient> {
+  const server = createHubServer(ctx, options);
   let lastId = 0;
 
   const request = async (method: string, params?: unknown) => {

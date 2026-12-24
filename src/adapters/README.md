@@ -34,5 +34,14 @@ and allow-rule edits `hub install` makes (`install.ts`, `permissions.ts`), and t
 dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and
 the doorbell: async Stop and SessionStart hooks whose exit 2 wakes an idle session).
+
+`codex/` is being built ([plan](../../docs/plans/202612/plan-20261223-codex-adapter.md)).
+Codex's hooks are MCP tool calls, so they run in the session's own server process:
+`src/mcp/codexHook.ts` receives them and `dispatch.ts` handles them, never
+`dist/hook.js`. Its files: whose call it is (`caller.ts`), versions and levels
+(`capabilities.ts`), `payloads.ts`, `output.ts`, handlers in `events/`, and finding
+and running the `codex` CLI (`codexCli.ts`). Beside each recorded call,
+`<name>.expected.json` holds two answers: with messages waiting, and with none.
+
 `harness.ts` maps an MCP client to its harness and process. An adapter imports
 core only; `mcp` and `cli` import adapters.

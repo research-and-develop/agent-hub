@@ -27,7 +27,7 @@ interface ToolItem {
   tools?: ToolItem[];
 }
 
-export type Reply = { say: string; afterMs?: number } | { call: string; args: object; namespace?: string } | { patch: string } | { fail: number };
+export type Reply = { say: string; afterMs?: number } | { call: string; args: object; namespace?: string } | { patch: string; afterMs?: number } | { fail: number };
 export type Script = (request: ModelRequest) => Reply;
 
 const names = (tools: ToolItem[] = [], prefix = ''): string[] =>
@@ -75,7 +75,7 @@ export async function startFakeModel(script: Script): Promise<FakeModel> {
         { type: 'response.completed', response: { id, usage } },
       ];
       const answer = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-      setTimeout(() => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer), 'say' in reply ? (reply.afterMs ?? 0) : 0);
+      setTimeout(() => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer), 'afterMs' in reply ? (reply.afterMs ?? 0) : 0);
     });
   });
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));

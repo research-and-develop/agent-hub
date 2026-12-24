@@ -9,12 +9,13 @@ import { fileURLToPath } from 'node:url';
 
 import { serverBuildOf } from '../core/build';
 import { createHubContext } from '../core/context';
+import { EpochMs } from '../core/schemas';
 import { serveStdio } from './protocol/stdio';
 import { startSessionRuntime } from './runtime';
 import { createHubServer } from './server';
 
 const ctx = createHubContext({ cwd: process.cwd(), env: process.env, defaultNames: true, serverBuild: serverBuildOf(fileURLToPath(import.meta.url)) });
-const server = createHubServer(ctx);
+const server = createHubServer(ctx, { startedAt: EpochMs.parse(Math.round(performance.timeOrigin)) });
 const runtime = startSessionRuntime(ctx);
 
 let stopping = false;

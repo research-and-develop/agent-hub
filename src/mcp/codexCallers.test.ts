@@ -70,11 +70,9 @@ describe('which clients this is for', () => {
     expect(rows(c.ctx)).toHaveLength(joined);
   });
 
-  it('the hook tool is hidden from the model, says nothing to a hook, and is no use to a model', async () => {
+  it('the hook tool is hidden from the model, and no use to one that calls it anyway', async () => {
     const c = await codex(undefined);
     expect((await c.client.listTools()).find((t) => t.name === CODEX_HOOK)?._meta).toEqual({ ui: { visibility: ['app'] } });
-    const start = fixture('session-start');
-    expect(await c.client.callTool(CODEX_HOOK, start.arguments, start._meta)).toEqual({ content: [] });
     const byModel = await c.client.callTool(CODEX_HOOK, {}, ROOT_META);
     expect(byModel.isError).toBeUndefined();
     expect(byModel.content[0]?.text).toMatch(/for the agent-hub hooks only/);

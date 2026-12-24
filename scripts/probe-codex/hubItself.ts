@@ -1,0 +1,84 @@
+/**
+ * The hub's own MCP server under a real Codex: built from src/ into a temp folder,
+ * never dist/. Another agent (a second server process) sends messages; what
+ * the fake model is then given shows whether the hooks delivered them.
+ */
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+
+import { bundle } from '../bundle.ts';
+import { addFile } from './lifecycle.ts';
+import type { Question } from './questions.ts';
+import { until, type Rig } from './rig.ts';
+
+/** An agent of another harness on the rig's hub. */
+async function peer(rig: Rig, script: string) {
+  const child = spawn(process.execPath, [script], { cwd: rig.root, env: { ...rig.env, AGENT_HUB_NAME: 'asker' }, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const waiting = new Map<number, (result: unknown) => void>();
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const m = JSON.parse(line) as { id: number; result?: unknown };
+    waiting.get(m.id)?.(m.result);
+  });
+  let last = 0;
+  const write = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+  const rpc = (method: string, params: object) => new Promise<unknown>((resolve) => {
+    waiting.set(++last, resolve);
+    write({ id: last, method, params });
+  });
+  await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'peer', version: '1' } });
+  write({ method: 'notifications/initialized' });
+  const call = async (name: string, args: object = {}) => ((await rpc('tools/call', { name, arguments: args })) as { content: { text: string }[] }).content[0]?.text ?? '';
+  return { call, stop: () => void child.kill() };
+}
+
+export const hub: Question = async (open) => {
+  const dist = mkdtempSync(path.join(os.tmpdir(), 'hub-probe-dist-'));
+  let other: Awaited<ReturnType<typeof peer>> | undefined;
+  try {
+    for (const f of await bundle('silent')) writeFileSync(path.join(dist, f.name), f.contents);
+    const script = path.join(dist, 'mcp.js');
+    const rig = await open({
+      server: { name: 'agent-hub', script, tool: 'codex_hook' },
+      script: ({ last, afterTool }) => (last === 'work' && !afterTool ? { patch: addFile('a.txt'), afterMs: 1_500 } : { say: 'ok' }),
+    });
+    other = await peer(rig, script);
+    const client = await rig.client();
+    const thread = await client.thread({ cwd: rig.work, sandbox: 'danger-full-access', approvalPolicy: 'never' });
+    /** What the model was given in the requests from `from` on that holds `text`: the role it came with, and in how many items. */
+    const given = (from: number, text: string) => {
+      const items = (rig.model.requests.slice(from).at(-1)?.body.input ?? []).filter((x) => JSON.stringify(x).includes(text));
+      return items.length === 0 ? 'NOT given to the model' : `given to the model ${items.length} time(s), as ${[...new Set(items.map((x) => x.role ?? x.type))].join(', ')}`;
+    };
+    const findings: string[] = [];
+    await client.turn(thread, 'hello');
+    findings.push(`SessionStart: "you are \`work-1\`" ${given(0, 'you are `work-1`')}`);
+    findings.push(`the other agent sees it: ${(await other.call('hub_list_agents')).includes('work-1')}`);
+
+    let from = rig.model.requests.length;
+    await other.call('hub_send', { to: 'work-1', kind: 'notice', body: 'BEFORE-THE-PROMPT' });
+    await client.turn(thread, 'again');
+    findings.push(`UserPromptSubmit: a notice ${given(from, 'BEFORE-THE-PROMPT')}`);
+
+    from = rig.model.requests.length;
+    const turn = await client.start(thread, 'work');
+    await until('the model request', () => rig.model.requests.length > from);
+    await other.call('hub_send', { to: 'work-1', kind: 'notice', body: 'DURING-THE-TURN' });
+    await client.ended(turn);
+    findings.push(`PostToolUse: a notice sent during the turn ${given(from, 'DURING-THE-TURN')}`);
+
+    await other.call('hub_send', { to: 'work-1', kind: 'question', body: 'WHOSE-LOCK?' });
+    from = rig.model.requests.length;
+    await client.turn(thread, 'stop now');
+    findings.push(`Stop: a waiting question made ${rig.model.requests.length - from} model requests of a turn that takes 1; "before you stop" ${given(from, 'before you stop')}`);
+    from = rig.model.requests.length;
+    await client.turn(thread, 'stop again');
+    findings.push(`the same question at the next Stop: ${rig.model.requests.length - from} request(s)`);
+    return { findings };
+  } finally {
+    other?.stop();
+    setTimeout(() => rmSync(dist, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), 0);
+  }
+};

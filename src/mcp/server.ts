@@ -1,11 +1,14 @@
 import { namesItsCallers } from '../adapters/codex/capabilities';
 import { modelCaller } from '../adapters/codex/caller';
+import { NO_WAKER, type CodexWaker } from '../adapters/codex/waker';
 import { sessionHarness } from '../adapters/harness';
 import { kindFromClientName } from '../core/agents/clientKind';
 import type { AutoRegister, HubContext } from '../core/context';
+import type { EpochMs } from '../core/schemas';
 import { startSession } from '../core/session';
 import { HUB_VERSION } from '../core/version';
-import { CODEX_HOOK, codexHook } from './codexHook';
+import { CODEX_HOOK, createCodexHook } from './codexHook';
+import type { HubTool } from './defineTool';
 import type { ClientInfo } from './protocol/messages';
 import { createMcpServer, type McpServer, type McpTool } from './protocol/server';
 import { TOOLS } from './tools';
@@ -40,11 +43,20 @@ export function serverInstructions(auto: AutoRegister): string {
 const isHookedCodex = (client: ClientInfo | null): boolean =>
   kindFromClientName(client?.name) === 'codex' && namesItsCallers(client?.version);
 
-export function createHubServer(ctx: HubContext): McpServer {
-  const tools = new Map<string, McpTool>(
-    TOOLS.map((tool) => [tool.name, { listing: tool.listing, call: (args, { meta }) => tool.call(args, ctx, modelCaller(meta)) }]),
-  );
-  const withHook = new Map([...tools, [CODEX_HOOK, codexHook] as const]);
+export interface HubServerOptions {
+  /** When this process started; Codex's hook timeout counts from there (`adapters/codex/dispatch.ts`). Default: now. */
+  startedAt?: EpochMs;
+  /** Hears when a Codex thread calls and when its turn ends. */
+  waker?: CodexWaker;
+}
+
+export function createHubServer(ctx: HubContext, { startedAt = ctx.now(), waker = NO_WAKER }: HubServerOptions = {}): McpServer {
+  const call = (tool: HubTool): McpTool['call'] => (args, { meta }) => {
+    waker.busy();
+    return tool.call(args, ctx, modelCaller(meta));
+  };
+  const tools = new Map<string, McpTool>(TOOLS.map((tool) => [tool.name, { listing: tool.listing, call: call(tool) }]));
+  const withHook = new Map([...tools, [CODEX_HOOK, createCodexHook(ctx, { startedAt, waker })] as const]);
   return createMcpServer({
     name: 'agent-hub',
     version: HUB_VERSION,
