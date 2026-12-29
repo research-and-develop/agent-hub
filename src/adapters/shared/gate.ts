@@ -1,6 +1,7 @@
 /**
- * The edit gate's decision for one file, and its wording. The policy is core's
- * (`claims/gate.ts`); this finds the file's repo path and words the answer. The
+ * The edit gate's decision per file, and its wording for one file or for a patch
+ * of several. The policy is core's (`claims/gate.ts`); this finds the file's repo
+ * path and words the answer. The
  * file's own repo decides which claims count (found by walking up from the file,
  * never by git), not the session's cwd: an agent registered in one repo may edit
  * a file in another.
@@ -8,17 +9,17 @@
 import path from 'node:path';
 
 import { editFullPath, editRepoPath } from '../../core/claims/editPath';
-import { gateClaims, gateVerdict, type GateClaim } from '../../core/claims/gate';
+import { gateClaimsAt, gateVerdict, type EditPlace, type GateClaim } from '../../core/claims/gate';
 import type { HubContext } from '../../core/context';
 import { isHubError } from '../../core/errors';
 import { inFuture } from '../../core/format';
 import { projectFromDirs } from '../../core/project';
-import { targetKey, type AbsolutePath, type ProjectId, type RepoPath, type SessionId } from '../../core/schemas';
+import { targetKey, type AbsolutePath, type RepoPath, type SessionId } from '../../core/schemas';
 import { TOOL } from '../../core/toolNames';
 import { cleanUntrusted } from './framing';
 
 export const GATE_TEXT_MAX = 600;
-/** Holder lines shown at most; the rest become "+N more". */
+/** Holder or file lines shown at most; the rest become "+N more". */
 const SHOWN_MAX = 3;
 
 const cutTo = (text: string, max: number) => {
@@ -63,15 +64,20 @@ function fitted(head: string, lines: string[], tail: string, max: number): strin
   return [head, ...body, tail].join('\n');
 }
 
-export function denyText(file: RepoPath, blocking: GateClaim[], registered: boolean, now: number): string {
+/** The ways forward after a refusal; `files`: how many were refused. */
+function waysForward(blocking: GateClaim[], files: number, registered: boolean): string {
   const names = [...new Set(blocking.map((c) => c.claim.agent_name))];
   const owners = `\`${names[0]}\`${names.length > 1 ? ' or the other holders' : ''}`;
-  const head = `agent-hub: edit refused: \`${cleanUntrusted(file, 80)}\` is claimed by another live agent in this worktree:`;
+  const [it, each] = files === 1 ? ['it', 'it'] : ['them', 'each'];
   const ways =
-    `ask ${owners} first (${TOOL.ask}), or, if you must change it too, claim it yourself with ${TOOL.claim} ` +
+    `ask ${owners} first (${TOOL.ask}), or, if you must change ${it} too, claim ${each} yourself with ${TOOL.claim} ` +
     `(allowOverlap: true) and tell them; then retry.`;
-  const tail = registered ? `To go ahead: ${ways}` : `You aren't registered: register first (${TOOL.register}). Then ${ways}`;
-  return fitted(head, blocking.map((c) => holderLine(c, now)), tail, SHOWN_MAX);
+  return registered ? `To go ahead: ${ways}` : `You aren't registered: register first (${TOOL.register}). Then ${ways}`;
+}
+
+export function denyText(file: RepoPath, blocking: GateClaim[], registered: boolean, now: number): string {
+  const head = `agent-hub: edit refused: \`${cleanUntrusted(file, 80)}\` is claimed by another live agent in this worktree:`;
+  return fitted(head, blocking.map((c) => holderLine(c, now)), waysForward(blocking, 1, registered), SHOWN_MAX);
 }
 
 export function noteText(file: RepoPath, others: GateClaim[], now: number): string {
@@ -80,10 +86,38 @@ export function noteText(file: RepoPath, others: GateClaim[], now: number): stri
   return fitted(head, others.map((c) => holderLine(c, now)), tail, SHOWN_MAX);
 }
 
-/** The edited file's project and worktree; null outside a repo, in a bare one, or in a home-folder repo. */
-function repoOf(ctx: HubContext, full: string): { project: ProjectId; worktree: string } | null {
+/** One file of a patch: its first holder; the file comes first, so a cut line still names it. */
+function fileLine(file: RepoPath, claims: GateClaim[], now: number): string {
+  const [first] = claims;
+  if (first === undefined) return '';
+  const { claim } = first;
+  const target = targetKey(claim.target_key);
+  const as = target === file ? '' : ` as \`${cleanUntrusted(target, 60)}\``;
+  const others = claims.length > 1 ? ` and ${claims.length - 1} more` : '';
+  const where = first.sameWorktree ? '' : ', in another worktree';
+  return (
+    `- \`${cleanUntrusted(file, 80)}\`: claimed by agent \`${claim.agent_name}\`${as}${others} (expires ${inFuture(claim.expires_at, now)}${where}): ` +
+    `"${cleanUntrusted(claim.reason, 60)}"`
+  );
+}
+
+/** A patch of several files, refused as a whole because of `denied`. */
+export function denyPatchText(denied: DeniedEdit[], registered: boolean, now: number): string {
+  const head = `agent-hub: patch refused, none of it was applied: other live agents claimed ${denied.length} of its files:`;
+  const tail = waysForward(denied.flatMap((d) => d.blocking), denied.length, registered);
+  return fitted(head, denied.map((d) => fileLine(d.file, d.blocking, now)), tail, SHOWN_MAX);
+}
+
+export function notePatchText(noted: NotedEdit[], now: number): string {
+  const head = `agent-hub: heads-up, other agents' claims overlap ${noted.length} of this patch's files:`;
+  const tail = `The patch goes through. If it touches their part, check with them (${TOOL.ask}).`;
+  return fitted(head, noted.map((n) => fileLine(n.file, n.others, now)), tail, SHOWN_MAX);
+}
+
+/** The project and worktree of a file in `folder`; null outside a repo, in a bare one, or in a home-folder repo. */
+function repoOf(ctx: HubContext, folder: string): EditPlace | null {
   try {
-    const dirs = ctx.gitDirsAt(path.dirname(full));
+    const dirs = ctx.gitDirsAt(folder);
     const project = projectFromDirs(dirs);
     return dirs.worktree === null || project === null ? null : { project, worktree: dirs.worktree };
   } catch (e) {
@@ -92,24 +126,48 @@ function repoOf(ctx: HubContext, full: string): { project: ProjectId; worktree: 
   }
 }
 
-export type EditDecision =
-  | { kind: 'note'; file: RepoPath; others: GateClaim[] }
-  | { kind: 'deny'; file: RepoPath; blocking: GateClaim[] };
+export interface NotedEdit {
+  kind: 'note';
+  file: RepoPath;
+  others: GateClaim[];
+}
+export interface DeniedEdit {
+  kind: 'deny';
+  file: RepoPath;
+  blocking: GateClaim[];
+}
+export type EditDecision = NotedEdit | DeniedEdit;
 
-/** What the claims say about editing `raw` (as the tool got it, relative to `cwd`); null: nothing to say. */
-export function decideEdit(ctx: HubContext, cwd: AbsolutePath, raw: string, me: SessionId | null): EditDecision | null {
-  const full = editFullPath(cwd, raw);
-  const where = full === null ? null : repoOf(ctx, full);
-  if (where === null) return null;
-  const file = editRepoPath(cwd, raw, where.worktree);
-  if (file === null) return null;
-  const verdict = gateVerdict(gateClaims(ctx, file, me, where), me);
-  switch (verdict.kind) {
-    case 'allow':
-      return null;
-    case 'note':
-      return { kind: 'note', file, others: verdict.others };
-    case 'deny':
-      return { kind: 'deny', file, blocking: verdict.blocking };
+/**
+ * What the claims say about editing each of `raws` (as the tool got them,
+ * relative to `cwd`), one decision per file, only for files there is something to
+ * say about. A repo is looked up once per folder and its claims are read once, so
+ * a patch of 1,000 files stays cheap.
+ */
+export function decideEdits(ctx: HubContext, cwd: AbsolutePath, raws: readonly string[], me: SessionId | null): EditDecision[] {
+  const places = new Map<string, EditPlace | null>(); // by folder
+  const claimsIn = new Map<string, ReturnType<typeof gateClaimsAt>>(); // by worktree, which has one project
+  const seen = new Set<string>();
+  const decisions: EditDecision[] = [];
+  for (const raw of raws) {
+    const full = editFullPath(cwd, raw);
+    if (full === null || seen.has(full)) continue;
+    seen.add(full);
+    const folder = path.dirname(full);
+    let where = places.get(folder);
+    if (where === undefined) places.set(folder, (where = repoOf(ctx, folder)));
+    const file = where && editRepoPath(cwd, raw, where.worktree);
+    if (!where || !file) continue;
+    let claims = claimsIn.get(where.worktree);
+    if (!claims) claimsIn.set(where.worktree, (claims = gateClaimsAt(ctx, me, where)));
+    const verdict = gateVerdict(claims(file), me);
+    if (verdict.kind === 'note') decisions.push({ kind: 'note', file, others: verdict.others });
+    else if (verdict.kind === 'deny') decisions.push({ kind: 'deny', file, blocking: verdict.blocking });
   }
+  return decisions;
+}
+
+/** `decideEdits` for one file; null: nothing to say. */
+export function decideEdit(ctx: HubContext, cwd: AbsolutePath, raw: string, me: SessionId | null): EditDecision | null {
+  return decideEdits(ctx, cwd, [raw], me)[0] ?? null;
 }

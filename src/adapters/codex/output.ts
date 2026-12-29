@@ -13,5 +13,10 @@ export const addContext = (event: ContextEvent, text: string): HookOutput => ({
   hookSpecificOutput: { hookEventName: event, additionalContext: text },
 });
 
+/** PreToolUse: refuse the tool call; the model gets `reason` as the call's result. Never "allow": the user's own approval rules decide that. */
+export const denyTool = (reason: string): HookOutput => ({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+});
+
 /** Stop: keep the turn going, with `reason` shown to the model. */
 export const blockStop = (reason: string): HookOutput => ({ decision: 'block', reason });

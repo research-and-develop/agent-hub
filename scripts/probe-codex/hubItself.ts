@@ -3,8 +3,8 @@
  * never dist/. Another agent (a second server process) sends messages; what
  * the fake model is then given shows whether the hooks delivered them.
  */
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,9 +14,9 @@ import { addFile } from './lifecycle.ts';
 import type { Question } from './questions.ts';
 import { until, type Rig } from './rig.ts';
 
-/** An agent of another harness on the rig's hub. */
+/** An agent of another harness on the rig's hub, in the same repo. */
 async function peer(rig: Rig, script: string) {
-  const child = spawn(process.execPath, [script], { cwd: rig.root, env: { ...rig.env, AGENT_HUB_NAME: 'asker' }, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(process.execPath, [script], { cwd: rig.work, env: { ...rig.env, AGENT_HUB_NAME: 'asker' }, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map<number, (result: unknown) => void>();
   createInterface({ input: child.stdout }).on('line', (line) => {
     const m = JSON.parse(line) as { id: number; result?: unknown };
@@ -34,6 +34,9 @@ async function peer(rig: Rig, script: string) {
   return { call, stop: () => void child.kill() };
 }
 
+/** One free file, one the other agent claims. */
+const TWO_FILES = '*** Begin Patch\n*** Add File: free.txt\n+x\n*** Add File: claimed.txt\n+x\n*** End Patch\n';
+
 export const hub: Question = async (open) => {
   const dist = mkdtempSync(path.join(os.tmpdir(), 'hub-probe-dist-'));
   let other: Awaited<ReturnType<typeof peer>> | undefined;
@@ -42,8 +45,16 @@ export const hub: Question = async (open) => {
     const script = path.join(dist, 'mcp.js');
     const rig = await open({
       server: { name: 'agent-hub', script, tool: 'codex_hook' },
-      script: ({ last, afterTool }) => (last === 'work' && !afterTool ? { patch: addFile('a.txt'), afterMs: 1_500 } : { say: 'ok' }),
+      script: ({ last, afterTool }) => {
+        if (afterTool) return { say: 'ok' };
+        if (last === 'work') return { patch: addFile('a.txt'), afterMs: 1_500 };
+        if (last === 'patch') return { patch: TWO_FILES };
+        if (last === 'shell') return { call: 'exec_command', args: { cmd: `cd sub && apply_patch <<'EOF'\n${addFile('claimed.txt')}EOF` } };
+        return { say: 'ok' };
+      },
     });
+    execFileSync('git', ['init', '-q', rig.work]);
+    mkdirSync(path.join(rig.work, 'sub'));
     other = await peer(rig, script);
     const client = await rig.client();
     const thread = await client.thread({ cwd: rig.work, sandbox: 'danger-full-access', approvalPolicy: 'never' });
@@ -52,6 +63,7 @@ export const hub: Question = async (open) => {
       const items = (rig.model.requests.slice(from).at(-1)?.body.input ?? []).filter((x) => JSON.stringify(x).includes(text));
       return items.length === 0 ? 'NOT given to the model' : `given to the model ${items.length} time(s), as ${[...new Set(items.map((x) => x.role ?? x.type))].join(', ')}`;
     };
+    const there = (...files: string[]) => files.map((f) => `${f} ${existsSync(path.join(rig.work, f)) ? 'written' : 'not written'}`).join(', ');
     const findings: string[] = [];
     await client.turn(thread, 'hello');
     findings.push(`SessionStart: "you are \`work-1\`" ${given(0, 'you are `work-1`')}`);
@@ -67,7 +79,7 @@ export const hub: Question = async (open) => {
     await until('the model request', () => rig.model.requests.length > from);
     await other.call('hub_send', { to: 'work-1', kind: 'notice', body: 'DURING-THE-TURN' });
     await client.ended(turn);
-    findings.push(`PostToolUse: a notice sent during the turn ${given(from, 'DURING-THE-TURN')}`);
+    findings.push(`PostToolUse: a notice sent during the turn ${given(from, 'DURING-THE-TURN')}; its patch, claimed by nobody: ${there('a.txt')}`);
 
     await other.call('hub_send', { to: 'work-1', kind: 'question', body: 'WHOSE-LOCK?' });
     from = rig.model.requests.length;
@@ -76,6 +88,16 @@ export const hub: Question = async (open) => {
     from = rig.model.requests.length;
     await client.turn(thread, 'stop again');
     findings.push(`the same question at the next Stop: ${rig.model.requests.length - from} request(s)`);
+
+    await other.call('hub_claim', { target: 'claimed.txt', reason: 'PROBE-CLAIM' });
+    from = rig.model.requests.length;
+    await client.turn(thread, 'patch');
+    findings.push(`PreToolUse: a patch of two files, one claimed by the other agent: ${there('free.txt', 'claimed.txt')}; the reason ${given(from, 'PROBE-CLAIM')}`);
+
+    await other.call('hub_claim', { target: 'sub/claimed.txt', reason: 'PROBE-SUB' });
+    from = rig.model.requests.length;
+    await client.turn(thread, 'shell');
+    findings.push(`a patch inside a shell command, after \`cd sub\`: ${there('sub/claimed.txt')}; the reason ${given(from, 'PROBE-SUB')}`);
     return { findings };
   } finally {
     other?.stop();

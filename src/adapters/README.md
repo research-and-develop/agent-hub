@@ -39,7 +39,8 @@ the doorbell: async Stop and SessionStart hooks whose exit 2 wakes an idle sessi
 Codex's hooks are MCP tool calls, so they run in the session's own server process:
 `src/mcp/codexHook.ts` receives them and `dispatch.ts` handles them, never
 `dist/hook.js`. Its files: whose call it is (`caller.ts`), versions and levels
-(`capabilities.ts`), `payloads.ts`, `output.ts`, handlers in `events/`, and finding
+(`capabilities.ts`), `payloads.ts`, `output.ts`, handlers in `events/`, the files a
+patch names (`patchPaths.ts`), and finding
 and running the `codex` CLI (`codexCli.ts`). Beside each recorded call,
 `<name>.expected.json` holds two answers: with messages waiting, and with none.
 

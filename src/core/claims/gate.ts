@@ -62,20 +62,19 @@ export interface GateOptions {
   foldCase?: boolean;
 }
 
+/** Where an edit is: the file's project, and the real path of its worktree (`GitDirs.worktree`), to tell same-worktree holders apart. */
+export interface EditPlace {
+  project: ProjectId;
+  worktree: string;
+}
+
 /**
- * Unreleased, unexpired claims overlapping `file`: other holders only if they
+ * Unreleased, unexpired claims overlapping a file: other holders only if they
  * look live; your own (`me`) regardless of your heartbeat (a sleeping session
- * still owns what it claimed). `where`: the project and the real path of the
- * worktree the edit is in (`GitDirs.worktree`), to tell same-worktree holders
- * apart.
+ * still owns what it claimed). The hub is read once, here; the answer can then be
+ * asked about many files (a patch) at little cost.
  */
-export function gateClaims(
-  ctx: HubContext,
-  file: RepoPath,
-  me: SessionId | null,
-  where: { project: ProjectId; worktree: string },
-  opts: GateOptions = {},
-): GateClaim[] {
+export function gateClaimsAt(ctx: HubContext, me: SessionId | null, where: EditPlace, opts: GateOptions = {}): (file: RepoPath) => GateClaim[] {
   const here = where.worktree;
   const foldCase = opts.foldCase ?? process.platform === 'win32';
   const now = ctx.now();
@@ -94,22 +93,25 @@ export function gateClaims(
       .all({ now, me, project: where.project }),
     'claims',
   );
-  const target: ClaimTarget = { kind: 'file', path: file };
-  const want = foldCase ? folded(target) : target;
   const realWorktree = new Map<string, string>();
   const same = (w: string) => {
     let real = realWorktree.get(w);
     if (real === undefined) realWorktree.set(w, (real = normalizeFsPath(w)));
     return foldCase ? real.toLowerCase() === here.toLowerCase() : real === here;
   };
-  const out: GateClaim[] = [];
-  for (const r of rows) {
-    const mine = r.session_id === me;
-    if (!mine && !looksLive({ pid: r.agent_pid, heartbeat_at: r.agent_heartbeat_at, ended_at: r.agent_ended_at }, now, ctx.isPidAlive)) continue;
-    if (!targetsOverlap(foldCase ? folded(r.target_key) : r.target_key, want)) continue;
-    out.push({ claim: r, sameWorktree: same(r.agent_worktree) });
-  }
-  return out;
+  const fold = (t: ClaimTarget) => (foldCase ? folded(t) : t);
+  const held = rows
+    .filter((r) => r.session_id === me || looksLive({ pid: r.agent_pid, heartbeat_at: r.agent_heartbeat_at, ended_at: r.agent_ended_at }, now, ctx.isPidAlive))
+    .map((r) => ({ target: fold(r.target_key), claim: r }));
+  return (file) => {
+    const want = fold({ kind: 'file', path: file });
+    return held.filter((h) => targetsOverlap(h.target, want)).map(({ claim }) => ({ claim, sameWorktree: same(claim.agent_worktree) }));
+  };
+}
+
+/** `gateClaimsAt` for one file. */
+export function gateClaims(ctx: HubContext, file: RepoPath, me: SessionId | null, where: EditPlace, opts: GateOptions = {}): GateClaim[] {
+  return gateClaimsAt(ctx, me, where, opts)(file);
 }
 
 /** The decision from the overlapping claims. Pure. */

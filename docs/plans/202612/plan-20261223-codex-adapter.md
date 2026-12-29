@@ -3,7 +3,7 @@ type: plan
 title: Codex adapter
 status: active
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-29
 scope: [adapters, codex, hooks, delivery, mcp, cli, install]
 related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, claude-code-adapter]
 ---
@@ -11,8 +11,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phase 0 and H1 are done; **H2, H3 and I1 are next** and may run in parallel. Until they are done, a Codex session
-> gets the hub tools and an identity of its own; its hooks work on the server's side, but nothing installs them, and there is no edit gate and no wake. Reviewed three times. The mechanism
+> Phase 0, H1 and H2 are done; **H3 and I1 are next** and may run in parallel. Until they are done, a Codex session
+> gets the hub tools and an identity of its own; its hooks, the edit gate included, work on the server's side, but nothing installs them, and there is no wake. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -26,7 +26,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
   byte the same. Hooks fail open. No schema migration for Codex (005 came with
   `hub status`, not with this plan). No runtime dependency.
   Our server keeps refusing `server/discover` (C1).
-- **Minimum version:** 0.179.0, the only one where everything below was seen. An older
+- **Minimum version:** 0.179.0, where everything below was seen; 0.180.0 gave the same answers to every probe
+  question (2026-12-24). An older
   Codex keeps today's behaviour: hub tools, level `pull`, no hooks.
 
 ## Decisions (confirmed with user, 2026-12-23)
@@ -99,6 +100,8 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E44 | Codex refuses a whole hook answer over one field it doesn't know | source (`output_parser.rs`) |
 | E45 | The reason of a held `Stop` reaches the model as a **user** message | F0 script (`hub`) |
 | E46 | 0.179.0 also has the hook events `Interrupt` and `SessionEnd` (and `SubagentStop`), not tried yet | source |
+| E47 | Codex also sends `PreToolUse` with `apply_patch` for a patch inside a shell command (`cd sub && apply_patch <<'EOF'`), and its `cwd` is then the folder after the `cd`. Refusing it stops the command | F0 script (`hub`, 0.180.0) + source (`core/src/tools/handlers/apply_patch.rs`) |
+| E48 | A patch may name an environment (`*** Environment ID:`); `local` is reserved for this machine. For another one `cwd` is still a folder here. `tool_target_is_remote` doesn't help: an MCP hook always gets true | source (`apply-patch/src/`, `exec-server/src/environment.rs`, `hooks/schema/generated/`) |
 
 ## Key contracts
 
@@ -147,7 +150,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Foundations | F0–F3 | `[x]` |
-| 1 | Delivery and gate | H1–H3 | `[/]` H1 done |
+| 1 | Delivery and gate | H1–H3 | `[/]` H1, H2 done |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
 
@@ -380,7 +383,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
     when the Stop handler failed. `runCodex` tells a timeout from an exit and never rejects.
     **Before I1 freezes the entries (C6)**, decide whether the waker needs `SessionEnd` or `Interrupt` (E46).
 
-### `[ ]` H2 — Edit gate for patches
+### `[x]` H2 — Edit gate for patches
 - **Depends on:** H1
 - **Files:** `src/adapters/codex/patchPaths.ts` (+test),
   `src/adapters/codex/events/editGate.ts` (+test), `src/adapters/shared/gate.ts`
@@ -395,7 +398,15 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   outside any repo; **a subagent patching a file its root claimed is allowed, one
   another agent claimed is denied**; 1,000 files in one folder within 2 s; the text
   stays within the existing limit. Claude's gate output is unchanged.
-- **Notes:** best-effort, like Claude's: edits made by shell commands mostly don't pass here.
+- **Notes:** done 2026-12-29. Best-effort, like Claude's: of the edits made by shell commands, only a patch passes
+  here (E47). Tests: `patchPaths.test.ts` (the patch text), `src/mcp/codexEditGate.test.ts` (the gate through the MCP
+  server, in real folders). They caught 27 of 27 deliberate faults.
+  - With the real Codex 0.180.0 (`node scripts/probe-codex/index.ts --only hub`): a patch of a free and a claimed
+    file wrote neither, and so did one after a `cd` in a shell command; the model got the reason both times.
+  - A patch that names one path gets the words of a single edit. One with several says that nothing was applied.
+  - A patch for another environment isn't checked (E48): its files aren't on this machine.
+  - `decideEdits` reads the claims once per patch: 1,000 files took 1.8 s with 200 claims around before that.
+  - **For I1:** the `PreToolUse` input planned above is enough.
 
 ### `[ ]` H3 — Idle wake
 - **Depends on:** H1, F3
@@ -563,7 +574,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **H2, H3 and I1 can start** (H1 is done). No question to the user is open.
+- **Verdict:** **H3 and I1 can start** (H1 and H2 are done). No question to the user is open.
 
 ## Risk register
 
