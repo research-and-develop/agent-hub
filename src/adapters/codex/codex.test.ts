@@ -18,9 +18,9 @@ const hookCalls = readdirSync(FIXTURES).flatMap((version) =>
 
 describe('levels', () => {
   it.each([
-    ['0.179.0', 'turn-end'],
-    ['0.180.0', 'turn-end'],
-    ['1.0.0-alpha.2', 'turn-end'],
+    ['0.179.0', 'idle-wake'],
+    ['0.180.0', 'idle-wake'],
+    ['1.0.0-alpha.2', 'idle-wake'],
     ['0.178.9', 'pull'],
     ['dev', 'pull'],
     [null, 'pull'],

@@ -40,7 +40,7 @@ Codex's hooks are MCP tool calls, so they run in the session's own server proces
 `src/mcp/codexHook.ts` receives them and `dispatch.ts` handles them, never
 `dist/hook.js`. Its files: whose call it is (`caller.ts`), versions and levels
 (`capabilities.ts`), `payloads.ts`, `output.ts`, handlers in `events/`, the files a
-patch names (`patchPaths.ts`), and finding
+patch names (`patchPaths.ts`), waking an idle session (`waker.ts`), and finding
 and running the `codex` CLI (`codexCli.ts`). Beside each recorded call,
 `<name>.expected.json` holds two answers: with messages waiting, and with none.
 

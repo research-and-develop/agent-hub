@@ -24,7 +24,7 @@ import type { HubContext } from '../context';
 import { advanceCursor } from './cursors';
 import { withImmediateTx } from '../db/tx';
 import type { SeqMessageRow } from '../db/rows';
-import { MessageSeq, type Pid, type SessionId } from '../schemas';
+import { MessageSeq, type EpochMs, type MessageId, type Pid, type SessionId } from '../schemas';
 import { isCurrent, leaveWaiterSlot, readWaiterRow, type WaiterRow, type WaiterTurn } from '../agents/waiter';
 import { hookMessages, type HookMessage } from './hookView';
 import { markWakes, pendingWakes } from './wake';
@@ -51,8 +51,17 @@ export function planDoorbellWake(ctx: HubContext, row: WaiterRow): DoorbellPlan 
   return { rows, messages: waiting.filter((m) => kept.has(m.id)) };
 }
 
+/** What a claim wrote, for giving it back. */
+export interface WakeReceipt {
+  ids: MessageId[];
+  at: EpochMs;
+  /** `stop_held_upto` before and after. */
+  heldFrom: MessageSeq;
+  heldTo: MessageSeq;
+}
+
 export type DoorbellClaim =
-  | { status: 'woken'; messages: HookMessage[] }
+  | { status: 'woken'; messages: HookMessage[]; receipt: WakeReceipt }
   /** The slot isn't this doorbell's any more, it is outdated, or the session is gone: stop waiting. */
   | { status: 'leave' }
   /** Something changed since the plan (a digest, a hold, an answer, another waiter's claim, a sweep): plan again later. */
@@ -65,12 +74,27 @@ export function commitDoorbellWake(ctx: HubContext, session: SessionId, me: Pid,
     if (!row || row.waiter_pid !== me || !isCurrent(row, turn)) return { status: 'leave' };
     if (row.ended_at !== null) return { status: 'retry' };
     const still = new Set(pendingWakes(db, session, ctx.now(), afterOf(row)).map((r) => r.id));
-    const marked = markWakes(db, plan.rows.filter((r) => still.has(r.id)), ctx.now());
+    const at = ctx.now();
+    const marked = markWakes(db, plan.rows.filter((r) => still.has(r.id)), at);
     const last = marked.at(-1);
     if (!last) return { status: 'retry' }; // nothing was written
     advanceCursor(db, session, 'stop_held_upto', row.stop_held_upto, last.seq);
     leaveWaiterSlot(db, session, me);
     const ids = new Set(marked.map((r) => r.id));
-    return { status: 'woken', messages: plan.messages.filter((m) => ids.has(m.id)) };
+    const receipt = { ids: [...ids], at, heldFrom: row.stop_held_upto, heldTo: last.seq };
+    return { status: 'woken', messages: plan.messages.filter((m) => ids.has(m.id)), receipt };
+  });
+}
+
+/**
+ * Undo a claim whose wake certainly never reached the agent, so its messages can
+ * wake again. A turn-end hold that moved the cursor since keeps its place.
+ */
+export function returnDoorbellWake(ctx: HubContext, session: SessionId, { ids, at, heldFrom, heldTo }: WakeReceipt): void {
+  const db = ctx.db();
+  withImmediateTx(db, () => {
+    const unmark = db.prepare('UPDATE messages SET notified_at = NULL WHERE id = ? AND notified_at = ?');
+    for (const id of ids) unmark.run(id, at);
+    db.prepare('UPDATE agents SET stop_held_upto = :heldFrom WHERE session_id = :session AND stop_held_upto = :heldTo').run({ session, heldFrom, heldTo });
   });
 }

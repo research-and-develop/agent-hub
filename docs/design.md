@@ -89,7 +89,8 @@ into two groups, and the adapter contract has to allow both:
   a turn into a live session, so the hub pushes at send time and no
   long-running waiter is needed:
   - **Codex:** run `codex queue` with the session's thread id. Measured:
-    turn done in ≤ 13 s.
+    turn done in ≤ 13 s. The session's own MCP server runs it (2026-12-29): it knows from its
+    hooks when the thread is idle, so the sender needs neither the id nor a `codex`.
   - **OpenCode:** POST `prompt_async` to the session's server. Measured:
     `204` in 70 ms, turn done in 2.3 s.
 

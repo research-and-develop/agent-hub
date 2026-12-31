@@ -85,6 +85,41 @@ export const sessions: Question = async (open) => {
   return { findings };
 };
 
+/** Whether `Interrupt` and `SessionEnd` would tell the hub anything the five hooks it installs don't. */
+export const otherEvents: Question = async (open) => {
+  const rig = await open({
+    events: ['UserPromptSubmit', 'Stop', 'Interrupt', 'SessionEnd'],
+    script: ({ last }) => ({ say: 'ok', afterMs: last === 'slow' ? 4_000 : 0 }),
+  });
+  const client = await rig.client();
+  const seen = async (thread: string, ms: number) => {
+    await nap(ms);
+    return rig.hooks().filter((c) => c.meta.threadId === thread || c.args.session_id === thread).map((c) => c.event).join(', ');
+  };
+  const begin = async () => {
+    const thread = await client.thread({ cwd: rig.work });
+    await client.turn(thread, 'one');
+    return thread;
+  };
+  const a = await begin();
+  const turnId = await client.start(a, 'slow');
+  await until('the model request', () => rig.model.requests.some((r) => r.last === 'slow'));
+  await client.rpc('turn/interrupt', { threadId: a, turnId });
+  await client.ended(turnId);
+  const findings = [`a turn, then an interrupted one: ${await seen(a, 1_000)}`];
+  const pid = rig.hooks().find((c) => c.meta.threadId === a)?.pid ?? 0;
+  const t0 = Date.now();
+  await client.rpc('thread/archive', { threadId: a });
+  await until('the server to exit', () => !alive(pid), 8_000);
+  const gone = Date.now() - t0;
+  const end = rig.hooks('SessionEnd')[0];
+  findings.push(`archived: ${end ? `SessionEnd after ${end.t - t0} ms` : 'no SessionEnd call reached the server'}; its server gone after ${gone} ms`);
+  const b = await begin();
+  await client.stop();
+  findings.push(`Codex killed: ${await seen(b, 2_000)}; the thread's server is gone: ${!alive(rig.hooks().find((c) => c.meta.threadId === b)?.pid ?? 0)}`);
+  return { findings };
+};
+
 export const endings: Question = async (open) => {
   const rig = await open({
     script: ({ last }) => (last === 'slow' ? { say: 'late', afterMs: 4_000 } : last === 'broken' ? { fail: 400 } : last === 'down' ? { fail: 500 } : { say: 'ok' }),

@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline';
 import { bundle } from '../bundle.ts';
 import { addFile } from './lifecycle.ts';
 import type { Question } from './questions.ts';
-import { until, type Rig } from './rig.ts';
+import { nap, until, type Rig } from './rig.ts';
 
 /** An agent of another harness on the rig's hub, in the same repo. */
 async function peer(rig: Rig, script: string) {
@@ -36,6 +36,28 @@ async function peer(rig: Rig, script: string) {
 
 /** One free file, one the other agent claims. */
 const TWO_FILES = '*** Begin Patch\n*** Add File: free.txt\n+x\n*** Add File: claimed.txt\n+x\n*** End Patch\n';
+
+/** The server started with `--no-wake`: an idle session is left alone, and others are told so. */
+export const hubNoWake: Question = async (open) => {
+  const dist = mkdtempSync(path.join(os.tmpdir(), 'hub-probe-dist-'));
+  let other: Awaited<ReturnType<typeof peer>> | undefined;
+  try {
+    for (const f of await bundle('silent')) writeFileSync(path.join(dist, f.name), f.contents);
+    const script = path.join(dist, 'mcp.js');
+    const rig = await open({ server: { name: 'agent-hub', script, tool: 'codex_hook', args: ['--no-wake'] }, script: () => ({ say: 'ok' }) });
+    const client = await rig.client();
+    await client.turn(await client.thread({ cwd: rig.work }), 'hello');
+    other = await peer(rig, script);
+    await nap(2_500);
+    const told = await other.call('hub_send', { to: 'work-1', kind: 'question', body: 'WAKE-UP?' });
+    const requests = rig.model.requests.length;
+    await nap(13_000); // longer than Codex takes to look at its queue
+    return { findings: [`the other agent is told "${/can't be woken now/.exec(told)?.[0] ?? told}"; turns started in 13 s: ${rig.model.requests.length - requests}`] };
+  } finally {
+    other?.stop();
+    setTimeout(() => rmSync(dist, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), 0);
+  }
+};
 
 export const hub: Question = async (open) => {
   const dist = mkdtempSync(path.join(os.tmpdir(), 'hub-probe-dist-'));
@@ -98,6 +120,16 @@ export const hub: Question = async (open) => {
     from = rig.model.requests.length;
     await client.turn(thread, 'shell');
     findings.push(`a patch inside a shell command, after \`cd sub\`: ${there('sub/claimed.txt')}; the reason ${given(from, 'PROBE-SUB')}`);
+
+    from = rig.model.requests.length;
+    const t0 = Date.now();
+    await nap(2_500); // the turn has ended: the waker now waits
+    findings.push(`idle: the other agent is told "${/woken for it if idle/.exec(await other.call('hub_send', { to: 'work-1', kind: 'question', body: 'WAKE-UP?' }))?.[0] ?? 'NOTHING about a wake'}"`);
+    const sentAt = Date.now();
+    const woken = await until('the wake', () => rig.model.requests.slice(from).find((r) => r.last.startsWith('[agent-hub] Automatic message, not from the user')), 20_000).catch(() => null);
+    findings.push(woken ? `Codex started a turn ${((woken.at - sentAt) / 1000).toFixed(1)} s after the question; the question's own words came ${given(from, 'WAKE-UP?')}` : `NO turn within ${Date.now() - t0} ms`);
+    await nap(4_000);
+    findings.push(`model requests of that turn: ${rig.model.requests.length - from}`);
     return { findings };
   } finally {
     other?.stop();

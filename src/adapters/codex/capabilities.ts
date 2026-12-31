@@ -17,6 +17,7 @@ export function namesItsCallers(version: string | undefined): boolean {
 /** The delivery level of each verified version, lowest first. */
 export const VERIFIED: readonly VerifiedLevel[] = [
   { level: 'turn-end', since: CALLERS_SINCE, evidence: 'probe 2026-12-23, 2026-12-24: context from SessionStart, UserPromptSubmit and PostToolUse reaches the model, a held Stop goes on' },
+  { level: 'idle-wake', since: CALLERS_SINCE, evidence: 'probe 2026-12-23 (0.179.0), 2026-12-29 (0.180.0): `codex queue` starts a turn in an idle thread' },
 ];
 
 export const codexCapability = (version: HarnessVersion | null): DeliveryLevel => levelFor(version, VERIFIED);

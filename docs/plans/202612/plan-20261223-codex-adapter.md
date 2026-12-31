@@ -11,8 +11,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phase 0, H1 and H2 are done; **H3 and I1 are next** and may run in parallel. Until they are done, a Codex session
-> gets the hub tools and an identity of its own; its hooks, the edit gate included, work on the server's side, but nothing installs them, and there is no wake. Reviewed three times. The mechanism
+> Phase 0 and Phase 1 are done; **I1 is next**. Until it is done, a Codex session gets the hub tools and an identity
+> of its own; its hooks, the edit gate and the idle wake work on the server's side, but nothing installs them. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -99,9 +99,10 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E43 | Codex has thread names, but a hook neither gets nor sets one: no field of any hook's input or answer holds it, nor does `_meta`. `thread/name/set` and `thread/read` on `codex app-server` work from another process too (100 ms to start one), and a name is in `$CODEX_HOME/session_index.jsonl` about 20 ms after it is set. A fork takes its parent's name. **The TUI saves the titles it generates in the same place**, and nothing marks them | F0 script (`names`) + source (`hooks/schema/generated/`, `tui/src/app/thread_title.rs`) |
 | E44 | Codex refuses a whole hook answer over one field it doesn't know | source (`output_parser.rs`) |
 | E45 | The reason of a held `Stop` reaches the model as a **user** message | F0 script (`hub`) |
-| E46 | 0.179.0 also has the hook events `Interrupt` and `SessionEnd` (and `SubagentStop`), not tried yet | source |
+| E46 | 0.179.0 also has the hook events `Interrupt` and `SessionEnd` (and `SubagentStop`); see E49 | source |
 | E47 | Codex also sends `PreToolUse` with `apply_patch` for a patch inside a shell command (`cd sub && apply_patch <<'EOF'`), and its `cwd` is then the folder after the `cd`. Refusing it stops the command | F0 script (`hub`, 0.180.0) + source (`core/src/tools/handlers/apply_patch.rs`) |
 | E48 | A patch may name an environment (`*** Environment ID:`); `local` is reserved for this machine. For another one `cwd` is still a folder here. `tool_target_is_remote` doesn't help: an MCP hook always gets true | source (`apply-patch/src/`, `exec-server/src/environment.rs`, `hooks/schema/generated/`) |
+| E49 | `Interrupt` reaches an MCP hook after an interrupted turn, but Codex starts no queued message then anyway (E41). `SessionEnd` never did when a thread was archived or Codex killed; the server was gone 16 ms after archiving | F0 script (`otherEvents`, 0.180.0) |
 
 ## Key contracts
 
@@ -150,7 +151,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Foundations | F0–F3 | `[x]` |
-| 1 | Delivery and gate | H1–H3 | `[/]` H1, H2 done |
+| 1 | Delivery and gate | H1–H3 | `[x]` |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
 
@@ -408,7 +409,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - `decideEdits` reads the claims once per patch: 1,000 files took 1.8 s with 200 claims around before that.
   - **For I1:** the `PreToolUse` input planned above is enough.
 
-### `[ ]` H3 — Idle wake
+### `[x]` H3 — Idle wake
 - **Depends on:** H1, F3
 - **Files:** `src/adapters/codex/waker.ts` (+test),
   `src/adapters/codex/capabilities.ts`, `src/mcp/index.ts`, `src/core/messages/doorbellWake.ts`
@@ -453,7 +454,18 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   the slot empty and the level at `turn-end`, and so does a wake; a command that fails twice
   and then works gives one wake; two wakes in a row where `Stop` is the woken turn's only call
   after its prompt. F0's `wake` question passes with the real text.
-- **Notes:**
+- **Notes:** done 2026-12-29. Tests: `src/mcp/codexWaker.test.ts` (hook calls through the MCP server, a stepped clock, a
+  recorded `codex queue`), `core/messages/doorbellWake.test.ts` (giving a claim back). 26 of 26 deliberate faults caught;
+  21 of 28 at first, which added tests and removed two needless rules from the code.
+  - With the real Codex 0.180.0 and the hub's own server (`--only hub`, `--only hubNoWake`): an idle session started a
+    turn 3.9 and 4.4 s after a question and got the question's own words from its prompt hook. With `--no-wake` none started
+    in 13 s, and the sender was told so. This was the app-server, not a window with the shared process (V1).
+  - **`Interrupt` and `SessionEnd` aren't needed** (E49), so the five hook entries stand as planned (C6).
+  - After a failed command the next try waits 10 s, not one check: three tries in 3 s would all meet the same trouble.
+  - A timeout counts as a failure too, but the session goes on waiting for newer messages.
+  - No `codex` on PATH: that turn end waits for nothing. It is looked for again at the next one.
+  - Questions the woken turn's prompt has shown don't wake again, also when their command failed.
+  - **For I1:** `--no-doorbell` writes `--no-wake` after `mcp.js` in `args`; `wakerFor` reads it.
 
 ## Phase 2 — Install
 
@@ -574,7 +586,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **H3 and I1 can start** (H1 and H2 are done). No question to the user is open.
+- **Verdict:** **I1 can start** (Phase 1 is done). No question to the user is open.
 
 ## Risk register
 
