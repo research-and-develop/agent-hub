@@ -75,5 +75,11 @@ export function rewindCursors(
   }
 }
 
+/** The position of the newest message in the hub, whoever it is for; 0 when there is none. */
+export function lastPosition(db: DatabaseSync): MessageSeq {
+  const row = db.prepare('SELECT coalesce(max(rowid), 0) AS seq FROM messages').get() as { seq: unknown } | undefined;
+  return MessageSeq.parse(row?.seq);
+}
+
 /** The position just before `seq`: rewinding to it makes `seq` unhandled again. */
 export const seqBefore = (seq: MessageSeq): MessageSeq => MessageSeq.parse(Math.max(seq - 1, 0));

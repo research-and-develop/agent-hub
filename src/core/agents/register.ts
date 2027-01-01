@@ -21,6 +21,7 @@ import { borrowsSession, type HubContext } from '../context';
 import { withImmediateTx } from '../db/tx';
 import { AgentKind, TaskSummary, newSessionId, type RegisterInput } from '../schemas';
 import type { AgentRow } from '../db/rows';
+import { threadedHarness } from './clientKind';
 import { defaultNameStem } from './defaultName';
 import { passName } from './formerNames';
 import { takeHarnessPid } from './harness';
@@ -53,14 +54,14 @@ function harnessHeld(holder: AgentRow | null): HubError {
   );
 }
 
-/** Codex names the thread on every call; without that a subagent would become an agent of its own. */
+/** The harness names the thread on every call; without that a subagent would become an agent of its own. */
 function refuseUnknownThread(ctx: HubContext): void {
   const s = ctx.session;
   if (borrowsSession(s)) {
     throw new HubError('INVALID_INPUT', 'You are a subagent: on the hub you act as your main agent, under its name. Only the main agent can register or rename itself.', { why: 'subagent' });
   }
   if (s.threaded && !s.thread) {
-    throw new HubError('NOT_REGISTERED', "Codex did not say which thread this call comes from, so the hub can't tell which agent you are. Nothing you can pass changes that: carry on without the hub, and tell the user.", { why: 'no-thread' });
+    throw new HubError('NOT_REGISTERED', `${threadedHarness(s.clientKind)} did not say which thread this call comes from, so the hub can't tell which agent you are. Nothing you can pass changes that: carry on without the hub, and tell the user.`, { why: 'no-thread' });
   }
 }
 

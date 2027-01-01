@@ -1,48 +1,30 @@
 /**
  * `codex_hook`: the tool Codex's hooks call (type `mcp_tool` in hooks.json).
  * Only a Codex that can use it gets it listed, and there it is hidden from the
- * model (`_meta.ui.visibility`). Not a `defineTool` tool, because a hook call is
- * no agent's question: it never answers `isError`, it carries no unread nudge,
- * and "nothing to say" is an empty content list. What an event means is the
- * adapter's (`adapters/codex/dispatch.ts`); any failure there answers nothing.
+ * model (`_meta.ui.visibility`). What an event means is the adapter's
+ * (`adapters/codex/dispatch.ts`).
  */
-import { setImmediate } from 'node:timers/promises';
-
 import { codexHookCall } from '../adapters/codex/dispatch';
 import { CODEX_HOOK } from '../adapters/codex/mcpServer';
 import type { CodexWaker } from '../adapters/codex/waker';
 import type { HubContext } from '../core/context';
-import { isHubError } from '../core/errors';
 import type { EpochMs } from '../core/schemas';
+import { createHookTool, hookText } from './hookTool';
 import type { McpTool } from './protocol/server';
 
 export { CODEX_HOOK };
 
-const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
-
 export function createCodexHook(ctx: HubContext, { startedAt, waker }: { startedAt: EpochMs; waker: CodexWaker }): McpTool {
+  const tool = createHookTool(ctx, {
+    name: CODEX_HOOK,
+    answer: (args, { meta, signal, arrivedAt }) => codexHookCall(args, { ctx, thread: meta.threadId, signal, arrivedAt, startedAt, waker }),
+  });
   return {
-    listing: () => ({
-      name: CODEX_HOOK,
-      title: 'agent-hub hook',
-      description: 'Called by the agent-hub hooks, never by a model.',
-      inputSchema: { type: 'object', properties: {}, additionalProperties: true },
-      _meta: { ui: { visibility: ['app'] } },
-    }),
-    async call(args, { meta, signal }) {
+    ...tool,
+    async call(args, call) {
       // Only a model's call has an id: Codex hides this tool, so one that comes anyway gets words, not a hook's answer.
-      if (meta.callId !== undefined) return text('This tool is for the agent-hub hooks only. Use the hub_ tools instead.');
-      const arrivedAt = ctx.now();
-      // A cancel that already waits behind this call in the pipe is read first.
-      await setImmediate();
-      try {
-        const answer = codexHookCall(args, { ctx, thread: meta.threadId, signal, arrivedAt, startedAt, waker });
-        return answer === null ? { content: [] } : text(JSON.stringify(answer));
-      } catch (e) {
-        if (isHubError(e)) ctx.log.debug('hook call without a usable hub; no answer', { error: `${e.code}: ${e.message}` });
-        else ctx.log.warn('hook call failed; no answer (fail open)', { error: e instanceof Error ? (e.stack ?? e.message) : String(e) });
-        return { content: [] };
-      }
+      if (call.meta.callId !== undefined) return hookText('This tool is for the agent-hub hooks only. Use the hub_ tools instead.');
+      return tool.call(args, call);
     },
   };
 }

@@ -2,6 +2,7 @@ import { namesItsCallers } from '../adapters/codex/capabilities';
 import { modelCaller } from '../adapters/codex/caller';
 import { NO_WAKER, type CodexWaker } from '../adapters/codex/waker';
 import { sessionHarness } from '../adapters/harness';
+import { PLUGIN_CLIENT } from '../adapters/opencode/wire';
 import { kindFromClientName } from '../core/agents/clientKind';
 import type { AutoRegister, HubContext } from '../core/context';
 import type { EpochMs } from '../core/schemas';
@@ -9,6 +10,7 @@ import { startSession } from '../core/session';
 import { HUB_VERSION } from '../core/version';
 import { CODEX_HOOK, createCodexHook } from './codexHook';
 import type { HubTool } from './defineTool';
+import { OPENCODE_HOOK, createOpenCodeHook } from './opencodeHook';
 import type { ClientInfo } from './protocol/messages';
 import { createMcpServer, type McpServer, type McpTool } from './protocol/server';
 import { TOOLS } from './tools';
@@ -43,6 +45,9 @@ export function serverInstructions(auto: AutoRegister): string {
 const isHookedCodex = (client: ClientInfo | null): boolean =>
   kindFromClientName(client?.name) === 'codex' && namesItsCallers(client?.version);
 
+/** Our plugin inside OpenCode. An `opencode` that starts the hub from its own config is an ordinary client. */
+const isPlugin = (client: ClientInfo | null): boolean => client?.name === PLUGIN_CLIENT;
+
 export interface HubServerOptions {
   /** When this process started; Codex's hook timeout counts from there (`adapters/codex/dispatch.ts`). Default: now. */
   startedAt?: EpochMs;
@@ -56,19 +61,20 @@ export function createHubServer(ctx: HubContext, { startedAt = ctx.now(), waker 
     return tool.call(args, ctx, modelCaller(meta));
   };
   const tools = new Map<string, McpTool>(TOOLS.map((tool) => [tool.name, { listing: tool.listing, call: call(tool) }]));
-  const withHook = new Map([...tools, [CODEX_HOOK, createCodexHook(ctx, { startedAt, waker })] as const]);
+  const forCodex = new Map([...tools, [CODEX_HOOK, createCodexHook(ctx, { startedAt, waker })] as const]);
+  const forPlugin = new Map([...tools, [OPENCODE_HOOK, createOpenCodeHook(ctx)] as const]);
   return createMcpServer({
     name: 'agent-hub',
     version: HUB_VERSION,
     instructions: serverInstructions(ctx.autoRegister),
     log: ctx.log,
-    tools: (client) => (isHookedCodex(client) ? withHook : tools),
+    tools: (client) => (isHookedCodex(client) ? forCodex : isPlugin(client) ? forPlugin : tools),
     onInitialized(client) {
       ctx.session.clientKind = kindFromClientName(client?.name);
       ctx.session.harness = sessionHarness(ctx.session.clientKind, client?.version, ctx);
       ctx.log.debug('mcp client initialized', { kind: ctx.session.clientKind, harness: ctx.session.harness });
       // A subagent's server looks the same at this moment: the first call says whose it is.
-      if (isHookedCodex(client)) ctx.session.threaded = true;
+      if (isHookedCodex(client) || isPlugin(client)) ctx.session.threaded = true;
       else startSession(ctx);
     },
   });

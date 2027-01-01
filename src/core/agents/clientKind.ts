@@ -13,6 +13,9 @@ const PATTERNS: [RegExp, AgentKind][] = [
   [/hermes/i, 'hermes'],
 ];
 
+/** The harness whose calls name their thread, as its users call it. Only Codex and OpenCode have one (`session.threaded`). */
+export const threadedHarness = (kind: AgentKind | null): string => (kind === 'opencode' ? 'OpenCode' : 'Codex');
+
 export function kindFromClientName(name: string | undefined): AgentKind {
   if (!name) return 'other';
   return PATTERNS.find(([re]) => re.test(name))?.[1] ?? 'other';

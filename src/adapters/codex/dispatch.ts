@@ -10,17 +10,15 @@
  * Codex may have stopped waiting (cancelled, or `LATE_MS` after it began to) no
  * message is marked as shown.
  */
-import { noteHookRan } from '../../core/agents/delivery';
 import { looksLive } from '../../core/agents/liveness';
 import { getAgent } from '../../core/agents/queries';
-import { readTurnState } from '../../core/agents/turn';
 import { borrowsSession, type HubContext } from '../../core/context';
 import { HOOK_BUSY_TIMEOUT_MS, withBusyTimeout } from '../../core/db/open';
 import type { AgentRow } from '../../core/db/rows';
 import type { EpochMs, SessionId } from '../../core/schemas';
 import { enterThread } from '../../core/session';
-import { noteTurn } from '../shared/digest';
 import { createHookContext } from '../shared/hookContext';
+import { joinedRow, recordHookRun } from '../shared/hookRun';
 import { codexCapability } from './capabilities';
 import { handleCodexEvent } from './events';
 import { editGate } from './events/editGate';
@@ -87,8 +85,8 @@ function mainAgent(hub: HubContext, root: SessionId): AgentRow | null {
 function ownCall(payload: CodexPayload, hub: HubContext, { ctx, waker }: CodexHookDeps, late: () => boolean): HookOutput | null {
   let ended = payload.event === 'Stop' && payload.turn_id !== undefined ? payload : null;
   try {
-    const me = joined(ctx, hub);
-    if (me) record(hub, me, payload);
+    const me = joinedRow(ctx, hub);
+    if (me) recordHookRun(hub, me, codexCapability(me.harness_version), payload.event === 'SessionStart' ? undefined : payload.turn_id);
     else ended = null;
     const answer = handleCodexEvent({ payload, hub, me, joins: ctx.autoRegister.mode !== 'off', late });
     if (answer !== null) ended = null;
@@ -97,22 +95,4 @@ function ownCall(payload: CodexPayload, hub: HubContext, { ctx, waker }: CodexHo
     if (ended?.turn_id !== undefined) waker.turnEnded(ended.turn_id, ended.stop_hook_active === true);
     else waker.busy();
   }
-}
-
-/** This process's row; null when joining failed or is up to the agent. */
-function joined(ctx: HubContext, hub: HubContext): AgentRow | null {
-  const row = ctx.session.id === null ? null : getAgent(hub.db(), ctx.session.id);
-  return row && row.ended_at === null && row.pid === ctx.pid ? row : null;
-}
-
-/** That hooks run, and the turn. A busy hub loses only this, after one wait; the event still gets its answer. */
-function record(hub: HubContext, me: AgentRow, payload: CodexPayload): void {
-  try {
-    noteHookRan(hub, me.session_id, codexCapability(me.harness_version));
-  } catch (e) {
-    hub.log.debug('could not record the hook run or the turn; next time', { error: e instanceof Error ? e.message : String(e) });
-    return;
-  }
-  if (payload.event === 'SessionStart' || payload.turn_id === undefined) return;
-  noteTurn(hub, me.session_id, payload.turn_id, readTurnState(hub.db(), me.session_id)?.turnId ?? null);
 }

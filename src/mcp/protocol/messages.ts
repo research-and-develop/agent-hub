@@ -36,7 +36,7 @@ export const InitializeParams = z.object({
   clientInfo: ClientInfo.optional().catch(undefined),
 });
 
-/** What Codex says about a call: the thread that makes it, that thread's root session, and, for a model's call only, its id. */
+/** What Codex, and our plugin in OpenCode, say about a call: the thread that makes it, that thread's root session, and, for a model's call in Codex only, its id. */
 export const CallMeta = z.object({
   threadId: SessionId.optional().catch(undefined),
   sessionId: SessionId.optional().catch(undefined),

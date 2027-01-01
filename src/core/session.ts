@@ -7,7 +7,7 @@
  *   heartbeat) → revived under the same name and task (if a live agent took
  *   the name meanwhile, `agents/names.ts` says what happens). Its claims
  *   stayed released: another agent may have taken them meanwhile.
- * - A thread's session (Codex, `enterThread`): the row has the thread's id. The
+ * - A thread's session (Codex, OpenCode's plugin; `enterThread`): the row has the thread's id. The
  *   thread's own process takes it over from whichever process holds it, dead or
  *   alive, keeping its name and task; a subagent's process only borrows it while
  *   it looks live.
@@ -15,6 +15,7 @@
  *   name in the MCP server), otherwise NOT_REGISTERED telling the agent what
  *   to do.
  */
+import { threadedHarness } from './agents/clientKind';
 import { linkHarness } from './agents/harness';
 import { registerSession, type RegisterResult } from './agents/register';
 import { AUTO_TASK } from './agents/task';
@@ -82,7 +83,7 @@ export function enterThread(ctx: HubContext, caller: CallerThread | null): void 
   const s = ctx.session;
   if (!s.threaded) return;
   if (caller && s.thread && s.thread.id !== caller.thread) {
-    throw new HubError('INVALID_INPUT', 'This agent-hub server already serves another thread. Restart Codex, so that this thread gets a server of its own.', { why: 'other-thread' });
+    throw new HubError('INVALID_INPUT', `This agent-hub server already serves another thread. Restart ${threadedHarness(s.clientKind)}, so that this thread gets a server of its own.`, { why: 'other-thread' });
   }
   if (caller && !s.thread) {
     s.thread = { id: caller.thread, root: caller.root };

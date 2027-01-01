@@ -50,7 +50,7 @@ export interface SessionState {
   harness: SessionHarness | null;
   /** The row holds `harness.pid`. False while another live server holds that pid. */
   linked: boolean;
-  /** The harness names the calling thread on every call (Codex): nothing joins before a call says whose this process is. */
+  /** The harness names the calling thread on every call (Codex, OpenCode's plugin): nothing joins before a call says whose this process is. */
   threaded: boolean;
   /** With `threaded`: the thread this process serves, and the root thread whose session it is. Fixed by the first call that says so. */
   thread: { id: SessionId; root: SessionId } | null;
