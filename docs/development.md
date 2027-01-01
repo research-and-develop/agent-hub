@@ -95,9 +95,11 @@ reaches every open agent session on the machine. No uninstall is needed.
 - Tool names are `hub_<name>`, defined once in `TOOL` (`src/core/toolNames.ts`).
   Any text an agent reads (results, errors, instructions, hook output) names a
   tool as `${TOOL.x}`, never bare. Guard: `tool-names.test.ts`.
-- `codex_hook` (`src/mcp/codexHook.ts`) is the one tool outside `defineTool` and
-  `tools/index.ts`: Codex's hooks call it, and it is listed only to a Codex that can
-  use it, hidden from the model ([codex-adapter.md](codex-adapter.md#key-contracts--invariants)).
+- Two tools are outside `defineTool` and `tools/index.ts`, because hooks call them and
+  no agent (`src/mcp/hookTool.ts`): `codex_hook`, listed only to a Codex that can use it
+  and hidden from the model ([codex-adapter.md](codex-adapter.md#key-contracts--invariants)),
+  and `opencode_hook`, listed only to the hub's own plugin in OpenCode, which is being built
+  ([plan](plans/202701/plan-20270101-opencode-adapter.md)).
 - Every connected agent pays for the tool list and the server
   `instructions` (`serverInstructions()` in `src/mcp/server.ts`, at most 1200
   characters) in its

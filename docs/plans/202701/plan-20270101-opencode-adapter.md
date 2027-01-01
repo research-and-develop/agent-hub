@@ -1,7 +1,7 @@
 ---
 type: plan
 title: OpenCode adapter
-status: draft
+status: active
 created: 2027-01-01
 updated: 2027-01-01
 scope: [adapters, opencode, plugin, delivery, cli, install]
@@ -10,8 +10,8 @@ related: [plan-20261223-codex-adapter, codex-adapter, claude-code-adapter]
 
 # Plan: OpenCode adapter
 
-> ## READY FOR CODING
-> Nothing is built. Reviewed twice. The mechanism was proven first on the real OpenCode 2.7.0 with a scratch home and a fake model
+> ## IN PROGRESS
+> Phase 0 is done: nothing of it is visible in OpenCode yet. Next: P1, then P2. Reviewed twice. The mechanism was proven first on the real OpenCode 2.7.0 with a scratch home and a fake model
 > (see [Evidence](#evidence)).
 
 - **Created:** 2027-01 · **design.md phase:** 3
@@ -41,7 +41,7 @@ is told, and OpenCode keeps working.
 ## Evidence
 
 "Probe": run 2027-01-01 on Windows with the real `opencode.exe` 2.7.0, scratch XDG folders and a fake model on
-localhost. "Window": the same in real TUI windows. "Source": read at tag `v2.7.0`.
+localhost. Repeat it with [`scripts/probe-opencode/`](../../../scripts/probe-opencode/README.md). "Window": the same in real TUI windows. "Source": read at tag `v2.7.0`.
 
 | # | Fact | How known |
 | --- | --- | --- |
@@ -49,12 +49,12 @@ localhost. "Window": the same in real TUI windows. "Source": read at tag `v2.7.0
 | O2 | A folder `plugins/<name>/` with `server.js` and `tui.js` in the config folder loads by itself: no `package.json`, no config entry, no approval | window |
 | O3 | Server plugins run inside the OpenCode server (Bun 1.4.4), one instance **and one evaluation of the module** per folder; `globalThis` is shared between them | probe |
 | O4 | Changing `server.js`, or a `config.json` it imports, unloads and loads the plugin within a millisecond, in every folder; `globalThis` survives. Deleting the folder unloads it | probe |
-| O5 | A Node child started from the plugin with `dist/mcp.js` answered `initialize` after 87 ms; a round trip takes 0.15 ms (median of 200). It was gone 1.5 s after the OpenCode server was killed. 64 MB working set, 25 MB private | probe |
+| O5 | A Node child started from the plugin with `dist/mcp.js` answered `initialize` after 60 to 90 ms (a first start up to 600 ms); a round trip takes 0.15 ms (median of 200). It was gone 1.5 s after the OpenCode server was killed. 64 MB working set, 25 MB private | probe |
 | O6 | `session.hook("experimental.step")` runs before a model call. Messages it adds are stored in the history and reach that call as **user** messages. `first` is true at the start of a turn, false later in it and after a hold | probe |
 | O7 | `session.hook("experimental.idle")` runs when a turn is about to end. `session.synthetic` inside it keeps the turn going, as one execution. It does not run after an interrupted or failed turn | probe |
 | O8 | Both hooks are experimental: the step hook is only in the types, the idle hook only in the plugin package's README. Registering an unknown hook name is silent. Work without a model call, such as a manual compaction, runs neither and still ends as `succeeded` | source |
 | O9 | An error thrown in `tool.hook("execute.before")` refuses `write`, `edit` and `patch`, and its text reaches the model. Also for a `write` from Code Mode, which comes as its own call with `codemode: true`. Text added to `result.content` in `execute.after` reaches the model with the edit's result | probe |
-| O10 | The tools that edit text files are `write` and `edit` (input `path`) and `patch` (`patchText`). A model gets `patch` or the other two, never both. The patch format is Codex's with three differences: any `*** Environment ID:` is ignored and the patch applied here, `*** End of File` lines may come before `*** Move to:`, and paths are trimmed | source; the environment line: probe |
+| O10 | The tools that edit text files are `write` and `edit` (input `path`) and `patch` (`patchText`). A model gets `patch` or the other two, never both. The patch format is Codex's with four differences: any `*** Environment ID:` is ignored and the patch applied here, `*** End of File` lines may come before `*** Move to:`, paths are trimmed, and a heredoc around the patch may use any word and a `cat` | source; the environment line: probe |
 | O11 | `session.synthetic` starts a turn in an idle session after 20 to 30 ms, also after a failed or interrupted turn. In a busy session it joins the running turn. After a server restart it took 1.2 s. In a session with a staged revert it succeeds and starts nothing | probe, over HTTP; the revert: source |
 | O12 | Called from the plugin with the session open in a window, it starts a turn too. The window shows only its `description` (`◈ agent-hub: 1 question from agent-b`), never its text | window |
 | O13 | Hooks of a subagent carry the child's session id; `session.get` gives its `parentID`. A fork has no `parentID`. Subagents run in the background: the parent's turn can end while one still works, and its result wakes the parent later | probe; the fork: source |
@@ -71,6 +71,9 @@ localhost. "Window": the same in real TUI windows. "Source": read at tag `v2.7.0
 | O24 | A plugin tool may run for 62 s; no limit was found in the source | probe + source |
 | O27 | A turn that OpenCode resumes after its server restarted goes on in the middle, so its next step has `first` false | source |
 | O25 | Text added to `system` in the `context` hook reaches the model; the hook runs once per model call | probe |
+| O28 | A side thread (`/btw`; the flag `side_threads`, off by default) is a session without a `parentID`; its `fork.sessionID` names the main session, as in a plain fork. Its hooks carry its own id. Only `metadata.sideThread` in the event `session.forked` tells the two apart, and later `GET /api/experimental/session/:id/side/metadata` | probe |
+| O29 | The flag `machines` is off by default: `gpu:/…` and `local:…` are then plain file names. With it on, `local:<path>` is this machine, and there is a `cd` tool: relative paths start from the session's working directory, not its folder | probe; the `cd`: source |
+| O30 | `session.moved` names the new folder. After it the session's hooks run only in the destination's instance. A destination that wasn't loaded yet misses the event | probe |
 | O26 | The config folder is `OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` | source |
 
 ## Key contracts
@@ -113,6 +116,8 @@ localhost. "Window": the same in real TUI windows. "Source": read at tag `v2.7.0
   `session.moved` does no harm. Looking up or making a record has no `await` in it.
 - **K10. What a subagent's calls do:** its tools and edits go to the root's child, as the parent, and don't end the parent's
   `wait`. Its execution events count for `busy` only. Its steps, its idle and its prompts are ignored. `hub_register` is refused in the plugin.
+  A side thread is treated the same, as a subagent of its main session (O28). One whose `session.forked` was missed is an
+  agent of its own, as a fork is.
 
 ---
 
@@ -127,7 +132,7 @@ localhost. "Window": the same in real TUI windows. "Source": read at tag `v2.7.0
 
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
-| 0 | Foundations | F0–F2 | `[ ]` |
+| 0 | Foundations | F0–F2 | `[x]` |
 | 1 | The plugin | P1–P6 | `[ ]` |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
@@ -196,7 +201,7 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
 
 ## Phase 0 — Foundations
 
-### `[ ]` F0 — Repeatable probe
+### `[x]` F0 — Repeatable probe
 - **Depends on:** —
 - **Files:** `scripts/probe-opencode/` (new, with a README)
 - **Steps:** turn the throwaway probe into a script like `scripts/probe-codex/`: scratch XDG folders, a fake model, never
@@ -207,19 +212,26 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
   2. Is the `machines` flag (paths like `gpu:/…`) off by default?
   3. Does `session.moved` come when a session changes folder, and do its hooks then run in the destination?
 - **Acceptance:** it passes on 2.7.0 in under a minute; O21 and O24 are behind `--slow`. Answers are in the evidence table.
-- **Notes:**
+- **Notes:** Done 2027-01-01. 73 facts in 22 to 28 s; with `--slow --windows` 87 facts in 70 s. No row of the table turned out wrong.
+  1. No, a side thread has no `parentID` (O28; K10 says what follows). 2. Yes, off by default (O29). 3. Yes and yes (O30), as K9 assumes.
+  - Only read in the source, not probed: O19, O22, O26, O27. Nothing was run on macOS or Linux.
+  - **For P2 to P6:** `Rig.open(exe, { plugin: null, … })`, then `rig.install(name, folder, config)` with the built plugin.
 
-### `[ ]` F1 — Share what isn't Codex-specific
+### `[x]` F1 — Share what isn't Codex-specific
 - **Depends on:** —
 - **Files:** `src/adapters/codex/{waker,patchPaths,events/editGate}.ts`, `src/adapters/shared/{waiting,wakeText,patchPaths}.ts`,
   `src/core/messages/doorbellWake.ts`, tests
-- **Steps:** move `patchPaths.ts` to `shared/` with a dialect for the three differences of O10. Split the waker: waiting in the
+- **Steps:** move `patchPaths.ts` to `shared/` with a dialect for the differences of O10. Split the waker: waiting in the
   slot, planning and claiming a wake, its text, the pause of 10 s and the limit of 3 failures go to `shared/`; running
   `codex queue` stays. `planDoorbellWake` gets an optional lowest message position.
 - **Acceptance:** the Codex tests pass unchanged except for import paths; the dialect has a test per difference.
-- **Notes:**
+- **Notes:** Done 2027-01-01. `shared/waiting.ts` is used per process: `start(…)` gives a wait whose `next()` returns a claimed wake,
+  or `left` and whether another process holds the session (`elsewhere`); `worked` and `failed` keep the limit of 3.
+  - A fourth difference of the patch format was found in the source (O10) and is covered: `cat <<'ANYWORD'` around a patch.
+  - One difference for Codex: the 10 s after a failed `codex queue` now belong to the session, not to one wait. They used to end
+    with the next turn.
 
-### `[ ]` F2 — The server serves the plugin
+### `[x]` F2 — The server serves the plugin
 - **Depends on:** —
 - **Files:** `src/mcp/{server,opencodeHook}.ts`, `src/adapters/opencode/{wire,sessionId,dispatch,capabilities}.ts`,
   `src/adapters/opencode/events/` (stubs), `src/core/session.ts` and `src/core/agents/register.ts` (errors that name Codex), tests
@@ -229,7 +241,13 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
   the same session takes the row over with its name, task and claims, and the first one's end changes nothing; a `wait`
   doesn't take a live row from another process; an ordinary `opencode` client sees no `opencode_hook` and joins as today; a
   cancelled or late `step` marks nothing; Codex and Claude Code listings are unchanged.
-- **Notes:**
+- **Notes:** Done 2027-01-01. The answers are in `wire.ts` (`ANSWERS`). `src/mcp/hookTool.ts` is what both hook tools share,
+  `shared/hookRun.ts` what both dispatches do. `step` already gives the digest, because "marks nothing" can't be tested without one;
+  `idle`, `edit` and `wait` are stubs (`wait` stays pending until it is cancelled).
+  - **For P1:** the child counts a call's age from when it arrives. So a call that waited for its child to start must not be sent when
+    half of its 5 s are gone. `open` without an answer means that the hub was busy: ask again.
+  - **For P6:** the server drops the answer to a cancelled call. A wake claimed just before the cancel is read must be given back in
+    the child; it never reaches the plugin.
 
 ## Phase 1 — The plugin
 
@@ -281,8 +299,8 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
 ### `[ ]` P4 — Edit gate
 - **Depends on:** P2, F1
 - **Files:** `src/plugin/hooks/edit.ts`, `src/adapters/opencode/events/edit.ts`, tests
-- **Steps:** paths from `write`, `edit` and `patch`, relative to the session's folder; `~/` and `local:` are resolved, a path on
-  another machine is let through. A refusal is thrown (K5). A note is added to the edit's own result in `execute.after` (O9),
+- **Steps:** paths from `write`, `edit` and `patch`, relative to the session's folder; `~/` is resolved, and so is `local:` when the flag `machines` is on (O29); a path on
+  another machine is let through. With that flag, also find out where relative paths start after a `cd`. A refusal is thrown (K5). A note is added to the edit's own result in `execute.after` (O9),
   so a subagent sees its own.
 - **Acceptance:** F0's script: a claimed file isn't written by any of the three tools or from Code Mode, and the model gets our
   text; the claim holder's own subagent may edit it; a dead child lets the edit through.
@@ -372,7 +390,7 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
   `start` and `floor` had no owner; a resumed turn has no first step; a wake could be lost when it crossed a cancel; the renewed
   `open` was dropped as not needed; a change of tabs looked like a closed window; a missing stub. The author re-read these
   edits; no outside review followed them.
-- **Verdict:** ready for coding. Open questions are F0's, and none can change the architecture.
+- **Verdict:** ready for coding. F0 has answered its open questions; none changed the architecture.
 
 ## Risk register
 

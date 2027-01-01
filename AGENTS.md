@@ -101,8 +101,8 @@ real errors.
   tools/commands. Guard: `datatypes.test.ts`.
 - **Every tool goes through `defineTool`** and is listed in `tools/index.ts`.
   It turns `HubError` into `CODE: message` and never echoes an unexpected
-  error's raw text to the client. One exception: `codex_hook`
-  (`src/mcp/codexHook.ts`), which Codex's hooks call and no agent sees.
+  error's raw text to the client. Two exceptions: `codex_hook` and
+  `opencode_hook` (`src/mcp/hookTool.ts`), which hooks call and no agent sees.
 - **Inside `withImmediateTx`, a refusal after a write must THROW.** The
   callback's return commits; only a throw rolls back. Prefer checking first
   and writing after the last refusal (`claimTarget` does).

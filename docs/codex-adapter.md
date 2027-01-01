@@ -234,14 +234,16 @@ approve hooks; do that by hand. Levels per version are in `capabilities.ts`.
 
 ## Where the code lives
 
-- `src/mcp/codexHook.ts`: the tool the hooks call. `src/mcp/index.ts` gives it the waker.
+- `src/mcp/codexHook.ts`: the tool the hooks call (`hookTool.ts`: what it shares with OpenCode's). `src/mcp/index.ts` gives it the waker.
 - `src/adapters/codex/`: `dispatch.ts` (one hook call, start to end), `events/`,
-  `payloads.ts`, `output.ts`, `caller.ts` (whose call it is), `patchPaths.ts`,
-  `waker.ts`, `capabilities.ts`, `codexCli.ts` (finds and runs `codex`), and what
+  `payloads.ts`, `output.ts`, `caller.ts` (whose call it is), `waker.ts`,
+  `capabilities.ts`, `codexCli.ts` (finds and runs `codex`), and what
   install writes: `install.ts` (hooks) and `mcpEntry.ts` (MCP entry), both pure.
 - `src/cli/install/codex/`: `run.ts`, `uninstall.ts`, `appServer.ts` (talks to
   `codex app-server`), `approvals.ts`, `background.ts`, `plan.ts`; `codexKit.ts` is the
   fake Codex for tests.
+- `src/adapters/shared/`: `waiting.ts` (the wait behind the waker: the slot, the pause
+  after a failure, the limit), `wakeText.ts`, `patchPaths.ts` (the files a patch names).
 - Core: `enterThread` in `session.ts` (owner or borrower), `agents/waiter.ts` and
   `messages/doorbellWake.ts` (shared with the doorbell).
 - Tests through the real MCP server: `src/mcp/codex*.test.ts`, on calls recorded from
