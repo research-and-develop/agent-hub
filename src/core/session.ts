@@ -16,7 +16,8 @@
  *   to do.
  */
 import { linkHarness } from './agents/harness';
-import { AUTO_TASK, registerSession, type RegisterResult } from './agents/register';
+import { registerSession, type RegisterResult } from './agents/register';
+import { AUTO_TASK } from './agents/task';
 import { looksLive } from './agents/liveness';
 import { getAgent } from './agents/queries';
 import { borrowsSession, type HubContext } from './context';

@@ -16,6 +16,7 @@ import { nameSlug } from '../project';
 import { AgentName, type EpochMs, type NameSource, type SessionId, type SessionTitle } from '../schemas';
 import { NAME_MAX, chooseDefaultName } from './defaultName';
 import { findLiveByName } from './queries';
+import { givenTask } from './task';
 
 /**
  * The hub name for a session's name in its harness: that name when it is a
@@ -66,9 +67,10 @@ export interface ResolveContext {
 }
 
 function nameTaken(holder: AgentRow, now: number): HubError {
+  const task = givenTask(holder.task);
   return new HubError(
     'CONFLICT',
-    `The name "${holder.name}" belongs to a live ${holder.kind} session (task: "${holder.task}", seen ${formatAge(now - holder.heartbeat_at)} ago). Pick another name.`,
+    `The name "${holder.name}" belongs to a live ${holder.kind} session (${task === null ? '' : `task: "${task}", `}seen ${formatAge(now - holder.heartbeat_at)} ago). Pick another name.`,
     { holder: holder.session_id },
   );
 }

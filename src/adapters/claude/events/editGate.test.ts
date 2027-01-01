@@ -12,6 +12,7 @@ import { HubError } from '../../../core/errors';
 import { normalizeFsPath, type GitDirFinder } from '../../../core/gitDirs';
 import { projectFromDirs } from '../../../core/project';
 import { BranchName, ClaimInput, HarnessVersion, Pid, RegisterInput, ReleaseInput } from '../../../core/schemas';
+import { requireSession } from '../../../core/session';
 import { fakeGit, sharedHub } from '../../../core/testContext';
 import { ClaudePayload } from '../payloads';
 import { GATE_TEXT_MAX } from '../../shared/gate';
@@ -189,6 +190,13 @@ describe('H5 edit gate', () => {
         'To go ahead: ask `alice` first (hub_ask), or, if you must change it too, claim it yourself with hub_claim (allowOverlap: true) and tell them; then retry.',
       ].join('\n'),
     );
+  });
+
+  it('a holder that gave no task: the line ends with its reason', () => {
+    const ctx = hub.agent({ isPidAlive, git: git(repo), findGitDirs, findProject, defaultNames: true });
+    const { name } = requireSession(ctx);
+    claim(ctx, 'src/lib/Auth.ts');
+    expect(gate().text?.split('\n')[1]).toBe(`- agent \`${name}\` claimed \`src/lib/Auth.ts\` (expires in 2h): "refactoring auth"`);
   });
 
   it('deny, unregistered: says to register first', () => {

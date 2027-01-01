@@ -131,6 +131,11 @@ describe('H1 SessionStart: a session with no row yet', () => {
     expect(text).not.toMatch(/you are|first,|before editing/i);
   });
 
+  it('a live agent that gave no task is listed by its name alone', () => {
+    requireSession(hub.agent({ defaultNames: true }));
+    expect(run('startup')).toMatch(/ Live here: `repo-1`\.$/);
+  });
+
   it('auto-registration off: register before editing', () => {
     expect(run('startup', { env: OFF })).toBe(
       'agent-hub: this session is not registered. Before editing, call hub_register with your name (your session name) and a one-line task. Live here: no other agents.',

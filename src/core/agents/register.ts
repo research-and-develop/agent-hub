@@ -136,6 +136,3 @@ export function registerSession(ctx: HubContext, input: RegisterRequest): Regist
     return { agent, renamed: mine !== null && mine.name !== name, kept, inherited };
   });
 }
-
-/** The task recorded when a session joins before `register` was called. */
-export const AUTO_TASK = TaskSummary.parse(`(no task given yet — call ${TOOL.register} to describe it)`);

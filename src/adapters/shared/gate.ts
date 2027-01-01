@@ -8,6 +8,7 @@
  */
 import path from 'node:path';
 
+import { givenTask } from '../../core/agents/task';
 import { editFullPath, editRepoPath } from '../../core/claims/editPath';
 import { gateClaimsAt, gateVerdict, type EditPlace, type GateClaim } from '../../core/claims/gate';
 import type { HubContext } from '../../core/context';
@@ -32,9 +33,10 @@ const len = (text: string) => [...text].length;
 function holderLine(c: GateClaim, now: number): string {
   const { claim } = c;
   const where = c.sameWorktree ? '' : ', in another worktree';
+  const task = givenTask(claim.agent_task);
   return (
     `- agent \`${claim.agent_name}\` claimed \`${cleanUntrusted(targetKey(claim.target_key), 60)}\` (expires ${inFuture(claim.expires_at, now)}${where}): ` +
-    `"${cleanUntrusted(claim.reason, 80)}"; task "${cleanUntrusted(claim.agent_task, 50)}"`
+    `"${cleanUntrusted(claim.reason, 80)}"${task === null ? '' : `; task "${cleanUntrusted(task, 50)}"`}`
   );
 }
 

@@ -1,6 +1,6 @@
 /** The orientation a registered agent gets at a session start, and the limits its text keeps to. */
 import type { HarnessSession } from '../../core/agents/harness';
-import { AUTO_TASK } from '../../core/agents/register';
+import { AUTO_TASK } from '../../core/agents/task';
 import { activeClaims } from '../../core/claims/queries';
 import type { HubContext } from '../../core/context';
 import { plural } from '../../core/format';

@@ -11,7 +11,7 @@ import { projectDisplayName, sameProject } from '../project';
 import { targetKey, type ListScope, type ProjectId } from '../schemas';
 import type { AgentRow } from '../db/rows';
 import { sweepDeadSessions } from './liveness';
-import { AUTO_TASK } from './register';
+import { AUTO_TASK } from './task';
 import { listLiveAgents } from './queries';
 
 export interface AgentView {

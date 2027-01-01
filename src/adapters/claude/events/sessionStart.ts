@@ -16,6 +16,7 @@ import { defaultName, defaultNameStem } from '../../../core/agents/defaultName';
 import { looksLive } from '../../../core/agents/liveness';
 import { nameFromTitle } from '../../../core/agents/names';
 import { findLiveByName, getAgent, listLiveAgents } from '../../../core/agents/queries';
+import { givenTask } from '../../../core/agents/task';
 import { autoRegisterFromEnv, type HubContext } from '../../../core/context';
 import type { AgentRow } from '../../../core/db/rows';
 import { sameProject } from '../../../core/project';
@@ -28,12 +29,17 @@ import type { SessionStartPayload } from '../payloads';
 import { followTitle } from '../title';
 import type { ClaudeHookCall } from './index';
 
+function nameAndTask(a: AgentRow): string {
+  const task = givenTask(a.task);
+  return task === null ? `\`${a.name}\`` : `\`${a.name}\` ("${cleanUntrusted(task, 60)}")`;
+}
+
 /** This project's live agents (as many as fit after `lead`), then a count of the rest. */
 function liveHere(ctx: HubContext, lead: string): string {
   const now = ctx.now();
   const project = ctx.project();
   const live = listLiveAgents(ctx.db()).filter((a) => looksLive(a, now, ctx.isPidAlive));
-  const here = live.filter((a) => sameProject(a.project, project)).map((a) => `\`${a.name}\` ("${cleanUntrusted(a.task, 60)}")`);
+  const here = live.filter((a) => sameProject(a.project, project)).map(nameAndTask);
   const elsewhere = live.length - here.length;
   const line = (max: number) => {
     const list = listed(here, 'no other agents', max);

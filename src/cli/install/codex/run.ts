@@ -29,6 +29,7 @@ import { CODEX_NODE, chooseNode } from '../chooseNode';
 import type { InstallDeps } from '../deps';
 import type { CodexApp, UserConfig } from './appServer';
 import { approvalLines, readApprovals } from './approvals';
+import { backgroundNote } from './background';
 import { applyHooks, hooksSummary, movedNote, planHooks, type HooksPlan } from './plan';
 
 export interface CodexInstallOptions {
@@ -115,7 +116,8 @@ export async function runCodexInstall(ctx: HubContext, io: CliIo, deps: InstallD
     io.out(`  hooks: ${hooksSummary(hooks)}`);
     if (support.hooks) io.out(doorbell ? '  wake:  a question or an answer starts a turn in an idle session (--no-doorbell leaves it out)' : '  wake:  off: an idle session sees messages at its next prompt');
     io.out(allow ? '  allow: every hub tool runs without a prompt (--no-allow leaves it out)' : '  allow: no rule; Codex asks as its own settings say');
-    if (support.note) io.out(support.note);
+    const note = support.note ?? backgroundNote(deps, support.version);
+    if (note !== null) io.out(note);
     for (const line of movedNote(hooks)) io.out(line);
     for (const w of configWarnings(user.config, mcpJs, support.hooks)) io.out(`warning: ${w}`);
     if (hooks.before === 0 && hooks.after > 0) {

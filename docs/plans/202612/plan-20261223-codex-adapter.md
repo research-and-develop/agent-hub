@@ -11,8 +11,7 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phases 0 to 2 are done, and V1 passed with the user in real windows. **D1, the docs, is next**, with the small
-> fixes in V1's notes. Reviewed three times. The mechanism
+> Phases 0 to 2 are done, and V1 passed with the user in real windows. **D1, the docs, is next**. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -568,13 +567,16 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
   - **The hooks ran on 0.179.0, not 0.180.0:** the shared background process is a copy Codex keeps under
     `$CODEX_HOME/packages/app-server-daemon`, and it can be older than the `codex` on PATH. Install checks the
-    version of the latter only. Fine here (0.179.0 is the oldest supported); for D1, or a check of its own.
+    version of the latter only. Fine here (0.179.0 is the oldest supported). **Fixed:** install reads the copy's own
+    `current/codex-package.json` and says when it is behind, and how to update it (`cli/install/codex/background.ts`).
+    `hub status` doesn't.
   - It was behind because `codex app-server daemon update` fails from Git Bash: it runs `tar`, and Git's reads `C:` as
     a host name. From PowerShell, with Windows' `tar` first on PATH, it went to 0.180.0. `codex app-server daemon
     version` shows both versions (for D1).
   - The server of the subagent still ran 3 minutes after the subagent and its window were gone (one idle process of
     about 65 MB, no agent on the hub). It was gone once the last Codex window was closed. Accepted: Codex runs it.
-  - To fix: a refusal quotes the placeholder "(no task given yet…" as the holder's task.
+  - **Fixed:** a refusal quoted the placeholder "(no task given yet…" as the holder's task. Now the task is left out,
+    there, in a refused name and in the live agents Claude Code's `SessionStart` lists (`core/agents/task.ts`).
   - Terminal title: Codex sends `<thread name> | <project>` by itself, but VS Code can't see that Codex runs when
     npm's launcher starts it from Git Bash. `"terminal.integrated.tabs.title": "${sequence}"` shows it (for D1).
 

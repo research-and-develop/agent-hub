@@ -14,7 +14,8 @@ import { RECENTLY_ENDED_MS, findSessionByHarness } from './harness';
 import { heartbeat } from './heartbeat';
 import { endSession } from './liveness';
 import { getAgent } from './queries';
-import { AUTO_TASK, registerAgent } from './register';
+import { registerAgent } from './register';
+import { AUTO_TASK } from './task';
 
 let hub = sharedHub();
 const dead = new Set<number>();
@@ -61,6 +62,11 @@ const code = (fn: () => unknown) => {
 describe('joining under a default name', () => {
   it('at start: <repo>-1 with name_auto = 1 and the placeholder task', () => {
     expect(me(joined())).toMatchObject({ name: 'x-1', name_auto: true, task: AUTO_TASK, project: expect.any(String) as string });
+  });
+
+  it('its name is refused to others without quoting the placeholder as its task', () => {
+    joined();
+    expect(() => registerAgent(server(), RegisterInput.parse({ name: 'x-1', task: 't' }))).toThrow(/belongs to a live [\w-]+ session \(seen \d+s ago\)\. Pick another name\./);
   });
 
   it('on the lazy path when the start did not join', () => {
