@@ -13,8 +13,8 @@
 import type { HubContext } from '../../../core/context';
 import type { AgentRow } from '../../../core/db/rows';
 import { decideEdits, denyPatchText, denyText, notePatchText, noteText } from '../../shared/gate';
+import { patchPaths } from '../../shared/patchPaths';
 import { addContext, denyTool, type HookOutput } from '../output';
-import { patchPaths } from '../patchPaths';
 import type { PreToolUsePayload } from '../payloads';
 
 export interface PatchCall {

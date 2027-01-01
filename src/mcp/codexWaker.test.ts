@@ -8,7 +8,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CodexRun } from '../adapters/codex/codexCli';
-import { MAX_FAILURES, NO_WAKER, createCodexWaker, wakerFor } from '../adapters/codex/waker';
+import { NO_WAKER, createCodexWaker, wakerFor } from '../adapters/codex/waker';
+import { MAX_FAILURES } from '../adapters/shared/waiting';
 import { WAITER_FRESH_MS } from '../core/agents/delivery';
 import { heartbeat } from '../core/agents/heartbeat';
 import { sweepDeadSessions } from '../core/agents/liveness';

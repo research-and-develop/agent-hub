@@ -1,9 +1,9 @@
-/** Giving a wake's claim back. Planning and claiming: the doorbell's tests (`adapters/claude/events`), and `mcp/codexWaker.test.ts`. */
+/** Giving a wake's claim back, and the lowest position to wake for. Planning and claiming: the doorbell's tests (`adapters/claude/events`), and `mcp/codexWaker.test.ts`. */
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { registerAgent } from '../agents/register';
 import { readWaiterRow, takeWaiterSlot } from '../agents/waiter';
-import { PromptId, RegisterInput, SendMessageInput } from '../schemas';
+import { MessageSeq, PromptId, RegisterInput, SendMessageInput } from '../schemas';
 import { sharedHub } from '../testContext';
 import { commitDoorbellWake, planDoorbellWake, returnDoorbellWake } from './doorbellWake';
 import { sendMessage } from './send';
@@ -21,10 +21,10 @@ function claimed() {
   registerAgent(asker, RegisterInput.parse({ name: 'asker', task: 't' }));
   const ask = (body: string) => sendMessage(asker, SendMessageInput.parse({ to: 'me', kind: 'question', body }));
   const turn = { promptId: PromptId.parse('p1'), stopHookActive: false };
-  const claim = () => {
+  const claim = (floor?: MessageSeq) => {
     takeWaiterSlot(me.db(), session, me.pid, turn, me.now());
     const row = readWaiterRow(me.db(), session);
-    const plan = row && planDoorbellWake(me, row);
+    const plan = row && planDoorbellWake(me, row, floor);
     return plan && commitDoorbellWake(me, session, me.pid, turn, plan);
   };
   ask('one');
@@ -62,5 +62,22 @@ describe('returnDoorbellWake', () => {
     returnDoorbellWake(me, session, first.receipt);
     const marked = me.db().prepare('SELECT body FROM messages WHERE notified_at IS NOT NULL').all().map((m) => m.body);
     expect(marked).toEqual(['three']);
+  });
+});
+
+describe('a lowest position', () => {
+  it('leaves what came up to it alone, and wakes for what came later', () => {
+    const { ask, claim, me, session, first } = claimed();
+    returnDoorbellWake(me, session, first.receipt);
+    const floor = MessageSeq.parse(first.receipt.heldTo);
+    expect(claim(floor)).toBeNull();
+    ask('three');
+    expect(subjects(claim(floor))).toEqual(['three']);
+  });
+
+  it('below the delivery cursors changes nothing', () => {
+    const { ask, claim } = claimed();
+    ask('three');
+    expect(subjects(claim(MessageSeq.parse(0)))).toEqual(['three']);
   });
 });

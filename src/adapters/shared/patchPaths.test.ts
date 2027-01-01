@@ -41,3 +41,29 @@ describe('the files a patch names', () => {
     ['files on another machine', patch('*** Environment ID: remote', ...ADD)],
   ])('%s → not for us', (_name, text) => expect(patchPaths(text)).toBeNull());
 });
+
+describe('OpenCode takes what Codex refuses or reads otherwise', () => {
+  const UPDATE = ['@@', '-1', '+2'];
+  const eof = (...between: string[]) => patch('*** Update File: a.ts', ...between, '*** Move to: b.ts', ...UPDATE);
+  it.each<[string, string, string[], string[] | null]>([
+    ['a patch for another machine is applied here', patch('*** Environment ID: remote', ...ADD), ['a.ts'], null],
+    ['an end-of-file marker before a move', eof('*** End of File'), ['a.ts', 'b.ts'], ['a.ts']],
+    ['two of them', eof('*** End of File', '*** End of File  '), ['a.ts', 'b.ts'], ['a.ts']],
+    ['space around a path', patch('*** Add File:   a.ts', '+x', '*** Update File:  b.ts', '*** Move to:  c.ts', ...UPDATE), ['a.ts', 'b.ts', 'c.ts'], ['  a.ts', ' b.ts', ' c.ts']],
+    ['a heredoc with any word, and its cat', `cat <<'PATCH'\n${patch(...ADD)}\nPATCH\n`, ['a.ts'], null],
+    ['a heredoc of CRLF lines', `<<"X"\n${patch(...ADD)}\nX`.replaceAll('\n', '\r\n'), ['a.ts'], null],
+  ])('%s', (_name, text, openCode, codex) => {
+    expect(patchPaths(text, 'opencode')).toEqual(openCode);
+    expect(patchPaths(text, 'codex')).toEqual(codex);
+  });
+
+  it.each([
+    ['a move marker below the first change is no move', patch('*** Update File: a.ts', '@@', '+x', '*** End of File', '*** Move to: b.ts'), ['a.ts']],
+    ['an indented move marker is a context line', patch('*** Update File: a.ts', '@@', ' x', ' *** Move to: b.ts'), ['a.ts']],
+    ['CRLF', patch(...ADD, '*** Delete File: b.ts').replaceAll('\n', '\r\n'), ['a.ts', 'b.ts']],
+    ['not a patch', 'rm -rf src', null],
+  ])('the same as in Codex: %s', (_name, text, want) => {
+    expect(patchPaths(text, 'opencode')).toEqual(want);
+    expect(patchPaths(text)).toEqual(want);
+  });
+});

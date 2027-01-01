@@ -38,9 +38,9 @@ export interface DoorbellPlan {
 const afterOf = (row: Pick<WaiterRow, 'nudged_upto' | 'stop_held_upto'>): MessageSeq =>
   MessageSeq.parse(Math.max(row.nudged_upto, row.stop_held_upto));
 
-/** The messages this doorbell would wake for now, from a row it just read; null when none. Reads only. */
-export function planDoorbellWake(ctx: HubContext, row: WaiterRow): DoorbellPlan | null {
-  const after = afterOf(row);
+/** The messages this doorbell would wake for now, from a row it just read; null when none. `floor`: only ones later than that position. Reads only. */
+export function planDoorbellWake(ctx: HubContext, row: WaiterRow, floor?: MessageSeq): DoorbellPlan | null {
+  const after = MessageSeq.parse(Math.max(afterOf(row), floor ?? 0));
   // A notice stays a candidate here: only `pendingWakes` knows whether it answers a question of this agent.
   const waiting = hookMessages(ctx, row.session_id, after).filter((m) => m.waitingOnYou || m.kind !== 'question');
   if (waiting.length === 0) return null;
