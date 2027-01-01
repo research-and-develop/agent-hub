@@ -11,8 +11,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phases 0 to 2 are done: `hub install codex` sets everything up. **V1 is next**, with the user: a real window, real
-> approvals. Reviewed three times. The mechanism
+> Phases 0 to 2 are done, and V1 passed with the user in real windows. **D1, the docs, is next**, with the small
+> fixes in V1's notes. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -156,7 +156,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | 0 | Foundations | F0–F3 | `[x]` |
 | 1 | Delivery and gate | H1–H3 | `[x]` |
 | 2 | Install | I1 | `[x]` |
-| 3 | Live check, docs | V1, D1 | `[ ]` |
+| 3 | Live check, docs | V1, D1 | `[/]` |
 
 ## How to use this plan (for agents)
 
@@ -542,7 +542,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
 ## Phase 3 — Live check and docs
 
-### `[ ]` V1 — Real sessions (human gate)
+### `[x]` V1 — Real sessions (human gate)
 - **Depends on:** H1, H2, H3, I1
 - **Files:** this plan's Notes only
 - **Steps:** with the user, on their own Codex: install, approve the hooks, then with
@@ -551,7 +551,32 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   second Codex session in the same background process, a subagent, a closed TUI, and
   a clean uninstall. Note how much hook activity the TUI shows.
 - **Acceptance:** each item recorded as passed, or as a fix or an accepted limit.
-- **Notes:**
+- **Notes:** done 2027-01-01, on the user's own Codex (CLI 0.180.0) and Claude Code 2.1.358. Checked in the hub's
+  database and both agents' transcripts.
+
+  | Check | Result |
+  | --- | --- |
+  | Install, approve the hooks | passed: "Trust all and continue", every hook ran afterwards |
+  | Joining | passed, both by themselves |
+  | Question to an idle Codex / an idle Claude Code | passed: woken without typing, answered after 11 s / 5 s |
+  | Edit of a claimed file, by Codex / by Claude Code | both refused, no file made |
+  | Turn end held | passed: held once, shown as "Blocked by hook", and it answered. Told "don't use any tools" it didn't answer, wasn't held again, and answered at the start of its next turn |
+  | Second Codex in the same shared process | passed: its own hub name; it asked the first, idle one, which woke and answered after 7 s |
+  | Subagent | passed: refused as well, and no agent of its own on the hub |
+  | Closed window | passed: its hub session ended by itself, within 100 s of its last turn |
+  | Clean uninstall | passed: the entry and `hooks.json` are gone. Left in `config.toml` are only what Codex wrote itself: the trusted folder and its approvals of our five hooks. Installed again, they still count as approved |
+
+  - **The hooks ran on 0.179.0, not 0.180.0:** the shared background process is a copy Codex keeps under
+    `$CODEX_HOME/packages/app-server-daemon`, and it can be older than the `codex` on PATH. Install checks the
+    version of the latter only. Fine here (0.179.0 is the oldest supported); for D1, or a check of its own.
+  - It was behind because `codex app-server daemon update` fails from Git Bash: it runs `tar`, and Git's reads `C:` as
+    a host name. From PowerShell, with Windows' `tar` first on PATH, it went to 0.180.0. `codex app-server daemon
+    version` shows both versions (for D1).
+  - The server of the subagent still ran 3 minutes after the subagent and its window were gone (one idle process of
+    about 65 MB, no agent on the hub). It was gone once the last Codex window was closed. Accepted: Codex runs it.
+  - To fix: a refusal quotes the placeholder "(no task given yet…" as the holder's task.
+  - Terminal title: Codex sends `<thread name> | <project>` by itself, but VS Code can't see that Codex runs when
+    npm's launcher starts it from Git Bash. `"terminal.integrated.tabs.title": "${sequence}"` shows it (for D1).
 
 ### `[ ]` D1 — Documentation
 - **Depends on:** V1
@@ -603,7 +628,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **V1 can start** (Phase 2 is done). It needs the user.
+- **Verdict:** **D1 can start** (V1 passed on 2027-01-01).
 
 ## Risk register
 
@@ -624,7 +649,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
 ## Definition of done
 
-- [ ] V1 passed with the user.
+- [x] V1 passed with the user.
 - [ ] Claude Code's fixtures and expected outputs are unchanged.
 - [ ] Reference doc created (via `wiki-doc`) and `related:`-linked.
 - [ ] `npm run ts-check` and `npm test` green.
