@@ -9,6 +9,9 @@
  *               adapters/shared imports no harness's adapter.
  *   hook      ← core, adapters. dist/hook.js runs on every agent tool
  *               call: no mcp, no cli.
+ *   plugin    ← runs inside OpenCode's server: only the datatypes, the log, the
+ *               tool names and what it shares with our side of its pipe (PLUGIN_MAY).
+ *               Never the DB, and nothing that could block.
  *
  * `import type` is exempt (erased at build). Tests may also import vitest,
  * and esbuild (to bundle an entry a test runs as a real child process).
@@ -25,8 +28,11 @@ const RULES: Record<string, { layers: string[]; packages: RegExp[] }> = {
   cli: { layers: ['core', 'cli', 'adapters'], packages: [] },
   adapters: { layers: ['core', 'adapters'], packages: [] },
   hook: { layers: ['core', 'adapters', 'hook'], packages: [] },
-  guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters', 'hook'], packages: [] },
+  plugin: { layers: ['plugin', 'core', 'adapters'], packages: [] },
+  guards: { layers: ['guards', 'core', 'mcp', 'cli', 'adapters', 'hook', 'plugin'], packages: [] },
 };
+/** Of the other layers, all that plugin code may import. Its tests may look at more. */
+const PLUGIN_MAY = [/^core\/(schemas|z)(\/|$)/, /^core\/(log|toolNames)$/, /^adapters\/opencode\/(wire|sessionId)$/];
 
 const PACKAGE_JSON = path.join(ROOT, 'package.json');
 
@@ -39,6 +45,10 @@ function violation(file: string, spec: string): string | null {
     if (target === PACKAGE_JSON) return null;
     if (!target.startsWith(SRC + path.sep)) return `relative import leaves src/: ${spec}`;
     const layer = layerOf(target);
+    if (layerOf(file) === 'plugin' && layer !== 'plugin' && !isTestFile(file)) {
+      const inside = path.relative(SRC, target).split(path.sep).join('/');
+      return PLUGIN_MAY.some((p) => p.test(inside)) ? null : `plugin may not import ${inside}`;
+    }
     return rule.layers.includes(layer) ? null : `${layerOf(file)} may not import ${layer} (${spec})`;
   }
   if (isTestFile(file) && /^(vitest|esbuild)(\/|$)/.test(spec)) return null;
@@ -59,6 +69,12 @@ describe('the layering rule itself', () => {
     ['cli imports mcp', at('cli', 'x.ts'), '../mcp/server', 'cli may not import mcp'],
     ['hook imports adapters', at('hook', 'run.ts'), '../adapters/claude/dispatch', null],
     ['hook imports cli', at('hook', 'run.ts'), '../cli/io', 'hook may not import cli'],
+    ['plugin imports the datatypes', at('plugin', 'x.ts'), '../core/schemas', null],
+    ['plugin imports the wire', at('plugin', 'hooks', 'x.ts'), '../../adapters/opencode/wire', null],
+    ['plugin imports our side of the pipe', at('plugin', 'x.ts'), '../adapters/opencode/dispatch', 'plugin may not import adapters/opencode/dispatch'],
+    ['plugin imports the DB', at('plugin', 'x.ts'), '../core/db/open', 'plugin may not import core/db/open'],
+    ['plugin imports mcp', at('plugin', 'x.ts'), '../mcp/server', 'plugin may not import mcp/server'],
+    ['mcp imports plugin', at('mcp', 'x.ts'), '../plugin/state', 'mcp may not import plugin'],
     ['hook imports mcp', at('hook', 'run.ts'), '../mcp/server', 'hook may not import mcp'],
   ])('%s', (_name, file, spec, problem) => {
     const v = violation(file, spec);

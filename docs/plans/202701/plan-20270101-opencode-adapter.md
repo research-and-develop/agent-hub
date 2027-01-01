@@ -11,7 +11,8 @@ related: [plan-20261223-codex-adapter, codex-adapter, claude-code-adapter]
 # Plan: OpenCode adapter
 
 > ## IN PROGRESS
-> Phase 0 is done: nothing of it is visible in OpenCode yet. Next: P1, then P2. Reviewed twice. The mechanism was proven first on the real OpenCode 2.7.0 with a scratch home and a fake model
+> Phase 0, P1 and P2 are done: in a test setup each OpenCode session is an agent with the hub's tools. It can't be installed yet.
+> Next: P3 and P4. Reviewed twice. The mechanism was proven first on the real OpenCode 2.7.0 with a scratch home and a fake model
 > (see [Evidence](#evidence)).
 
 - **Created:** 2027-01 · **design.md phase:** 3
@@ -133,7 +134,7 @@ localhost. Repeat it with [`scripts/probe-opencode/`](../../../scripts/probe-ope
 | Phase | Title | Tasks | State |
 | ---: | --- | :---: | --- |
 | 0 | Foundations | F0–F2 | `[x]` |
-| 1 | The plugin | P1–P6 | `[ ]` |
+| 1 | The plugin | P1–P6 | `[/]` P1, P2 done |
 | 2 | Install | I1 | `[ ]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
 
@@ -190,9 +191,13 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
   src/plugin/             a new layer: what runs inside OpenCode. May import core/schemas, core/z and adapters/opencode
     server.ts  tui.ts     the two entries → dist/opencode-server.js, dist/opencode-tui.js
     hooks/                one file per hook: step, idle, edit, watch, wake
+    plugin.ts             one instance per folder: hangs in the hooks, events and tools
+    hub.ts                what each part works with; `working` (whose call), `askHub` (a hook's question), `guarded`
     bridge.ts             one child: start, calls, deadline, cancel, end
-    registry.ts           K7, K9
+    children.ts           which child serves a session, and how it is replaced
+    registry.ts           K7, K9, the grace, the `wait`
     state.ts              K8 as a pure function
+    catalogue.ts tools.ts events.ts opencode.ts
   src/adapters/opencode/  wire.ts (events and answers), sessionId.ts, dispatch.ts, events/, capabilities.ts, install.ts
   src/mcp/opencodeHook.ts
   ```
@@ -251,7 +256,7 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
 
 ## Phase 1 — The plugin
 
-### `[ ]` P1 — Children and state
+### `[x]` P1 — Children and state
 - **Depends on:** F2
 - **Files:** `src/plugin/{bridge,registry,state}.ts`, `src/guards/{layering,no-stdout}.test.ts`, tests
 - **Steps:**
@@ -266,9 +271,20 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
   is replaced after three deadlines; a killed one gives a tool call an error and a hook call nothing; a changed folder replaces the
   child and keeps the name; a closed session with a working subagent keeps its child and claims; a wake that crosses a cancel
   can wake again.
-- **Notes:**
+- **Notes:** Done 2027-01-01. Also seen in the real OpenCode (`--only hub`).
+  - **After a crash of a child the session keeps its name, but not its claims:** taking over a row whose process is dead sweeps it
+    first, as for the other harnesses. A hung one is replaced before it is killed, so it keeps them.
+  - **Reviewed by a fresh agent,** five findings, all fixed with a test. The serious one: a child that failed the handshake but went on
+    running was asked again at once, for ever, which froze the whole OpenCode server. Now it counts as failed at once, and no
+    failed start is repeated by itself within 100 ms (10 s when the hub's file can't be used).
+  - **For P3 and P4:** ask with `askHub` (`hub.ts`): it gives up when the child starts too slowly. An `oriented` change goes with a
+    `step` that was answered, a `held` one with a hold.
+  - **For P5:** `registry.open` and `watched` / `unwatched`; read `reverted` from `instance.facts` when a window makes the record.
+    `shared.problem` is the notice.
+  - **For P6:** `registry.ts` keeps the `wait` and gives wakes back; `hooks/wake.ts` only has to deliver one. Until it does, it says
+    that it failed.
 
-### `[ ]` P2 — The plugin itself: tools, instructions, build
+### `[x]` P2 — The plugin itself: tools, instructions, build
 - **Depends on:** F0, P1
 - **Files:** `src/plugin/server.ts`, `src/plugin/hooks/` (one stub per file), `src/plugin/tui.ts` (stub), `scripts/bundle.ts` and `bundle.test.ts`, tests
 - **Steps:**
@@ -281,7 +297,12 @@ OpenCode server ── server.js (one instance per folder) ── registry in gl
 - **Acceptance:** with a fake OpenCode context and the real `mcp.js`: tools and instructions arrive; a subagent's claim is its parent's
   and its `hub_register` is refused; with two folders loaded each event acts once; a broken `mcp.js` path leaves OpenCode's
   hooks without an error and makes the notice. F0's script with the real bundle: the model is offered the hub tools.
-- **Notes:**
+- **Notes:** Done 2027-01-01. In the real OpenCode 2.7.0 the first request of a session's first turn has all 13 tools and the
+  instructions; a subagent's claim is its parent's; a moved session keeps its name; a deleted one leaves at once. With a broken path
+  a turn goes on as usual.
+  - The tools are asked for once per build, not once per folder. The instructions are only added where the model is offered a hub tool.
+  - `PluginConfig` (`wire.ts`) is what I1 writes. An unreadable one is thrown at load: OpenCode shows it and keeps the plugin it had.
+  - Events are filtered by type in the subscription: OpenCode has one for every piece of text a model writes.
 
 ### `[ ]` P3 — Orientation, digest, hold
 - **Depends on:** P2

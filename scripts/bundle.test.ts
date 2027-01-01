@@ -7,9 +7,10 @@
  * node:sqlite. Checked with the real Node 18, 20 and 22 on 2026-12-24.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -61,6 +62,22 @@ describe('on a Node too old for the hub', () => {
   const quiet = PLANNED_HOOKS.map((h) => ['claude', h.cli]).filter(([, event]) => event !== 'session-start');
   it.each([...quiet, ['codex', 'session-start']])('hook.js %s %s: says nothing, and fails open', (agent, event) => {
     expect(start(DISGUISE, 'hook.js', agent, event)).toEqual({ code: 0, out: '', err: '' });
+  });
+});
+
+describe('the OpenCode plugin', () => {
+  const files = ['opencode-server.js', 'opencode-tui.js'];
+  it.each(files)('%s is a module for Bun: no shebang line, and nothing of the hub’s database', (name) => {
+    const code = readFileSync(path.join(dir, 'dist', name), 'utf8');
+    expect(code).not.toMatch(/^#!/);
+    expect(code).not.toContain('sqlite');
+    expect([...code.matchAll(/from\s*"([^"]+)"/g)].map((m) => m[1]).filter((from) => !from?.startsWith('node:'))).toEqual(name.includes('server') ? ['./config.json'] : []);
+  });
+
+  it('loads with the config.json beside it', async () => {
+    writeFileSync(path.join(dir, 'dist', 'config.json'), JSON.stringify({ node: 'node', mcp: path.join(dir, 'dist', 'mcp.js'), wake: true, build: 'x' }));
+    const load = (name: string) => import(pathToFileURL(path.join(dir, 'dist', name)).href) as Promise<{ default: unknown }>;
+    for (const name of files) expect((await load(name)).default).toMatchObject({ id: 'agent-hub', setup: expect.any(Function) as unknown });
   });
 });
 

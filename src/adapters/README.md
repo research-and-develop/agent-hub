@@ -52,7 +52,7 @@ again, so behaviour changes go into the server. Beside each recorded call,
 `opencode/` is being built ([plan](../../docs/plans/202701/plan-20270101-opencode-adapter.md)).
 A plugin inside OpenCode calls the hidden tool `opencode_hook` of a server process it
 starts per session: `wire.ts` (the events and answers, which the plugin is built from
-too), `sessionId.ts`, `dispatch.ts`, `events/`, `capabilities.ts`.
+too), `sessionId.ts`, `dispatch.ts`, `events/`, `capabilities.ts`. The plugin itself is `src/plugin/`.
 
 `harness.ts` maps an MCP client to its harness and process. An adapter imports
 core only; `mcp` and `cli` import adapters.

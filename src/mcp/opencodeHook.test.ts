@@ -4,9 +4,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { LATE_MS } from '../adapters/opencode/dispatch';
 import { OpenCodeSessionId, hubSessionId } from '../adapters/opencode/sessionId';
-import { ANSWERS, OPENCODE_HOOK, PLUGIN_CLIENT } from '../adapters/opencode/wire';
+import { ANSWERS, LATE_MS, OPENCODE_HOOK, PLUGIN_CLIENT } from '../adapters/opencode/wire';
 import { heartbeat } from '../core/agents/heartbeat';
 import { readWaiterRow, takeWaiterSlot } from '../core/agents/waiter';
 import type { HubContext } from '../core/context';

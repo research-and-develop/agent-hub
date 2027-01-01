@@ -6,7 +6,7 @@
  *
  * All words are made in the hub process. The plugin only passes them on.
  */
-import { AbsolutePath, EpochMs, MessageId, MessageSeq, PromptId } from '../../core/schemas';
+import { AbsolutePath, EpochMs, MessageId, MessageSeq, NodeCommand, PromptId } from '../../core/schemas';
 import { z } from '../../core/z';
 
 /** The MCP client name the plugin gives itself. Only that client gets the hook tool; any other OpenCode is an ordinary client. */
@@ -14,6 +14,24 @@ export const PLUGIN_CLIENT = 'agent-hub-opencode';
 
 /** The tool the plugin's hooks call (`src/mcp/opencodeHook.ts`). */
 export const OPENCODE_HOOK = 'opencode_hook';
+
+/** How long the plugin waits for an answer, except to a `wait`. */
+export const HOOK_DEADLINE_MS = 5_000;
+/** A call this old may not mark a message as shown, and one not sent yet isn't sent: half the deadline, so an answer that does still arrives in time. */
+export const LATE_MS = HOOK_DEADLINE_MS / 2;
+
+/** The `config.json` beside the installed plugin, written by `hub install opencode`. Changing it reloads the plugin. */
+export const PluginConfig = z.object({
+  /** The Node that runs the hub. */
+  node: NodeCommand,
+  /** `dist/mcp.js`. */
+  mcp: AbsolutePath,
+  /** Idle sessions are woken. */
+  wake: z.boolean(),
+  /** What the hub's files are; a process of another build is replaced. */
+  build: z.string(),
+});
+export type PluginConfig = z.output<typeof PluginConfig>;
 
 /** Why the next orientation is due: the session is new to the hub, came back to it, or lost its context. */
 export const HookStart = z.enum(['new', 'resume', 'compact']);

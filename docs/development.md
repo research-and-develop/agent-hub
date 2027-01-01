@@ -125,7 +125,13 @@ reaches every open agent session on the machine. No uninstall is needed.
   real MCP servers on the bench DB and times `hub_list_agents` with 30 live
   agents. Compare builds in alternating runs: the same hook has measured 67 to
   173 ms median on this machine, moving with bare node.
-- **All three entries must still start on a Node that is too old,** to say so in
+- **`src/plugin/` runs inside the OpenCode server,** on Bun, for every window of the user. It never
+  opens the hub's file, writes nothing to stdout or stderr unless `AGENT_HUB_LOG_LEVEL` is set,
+  and no error may leave a hook, or it ends the user's turn. What it shares between folders and
+  reloads lives on `globalThis`: after a change to the shape of `Shared` or of anything in it, raise the
+  number in `KEY` (`registry.ts`). `npx vitest run src/plugin` runs it with the real `mcp.js` in a
+  fake OpenCode; `node scripts/probe-opencode/index.ts --only hub` in the real one.
+- **All three Node entries must still start on a Node that is too old,** to say so in
   one line (`core/nodeVersion.ts`). Each imports its `requireNode` before anything
   else, `scripts/bundle.ts` lowers the syntax to Node 18, and `node:sqlite` is
   loaded on use in `core/db/open.ts`: import only its types. Guard:

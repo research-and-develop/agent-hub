@@ -8,6 +8,7 @@
  * - src/mcp: the same, but for the transport itself, protocol/stdio.ts.
  * - src/cli: only cli/io.ts touches stdout; commands write through CliIo.
  * - src/hook: only hook/io.ts touches stdout (one JSON object per run).
+ * - src/plugin: nothing at all. It runs inside OpenCode, whose output isn't ours.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -17,7 +18,7 @@ const BANNED = /\bconsole\s*\.\s*\w+|\bprocess\s*\.\s*stdout\b/;
 const ALLOWED = new Set(['src/cli/io.ts', 'src/hook/io.ts', 'src/mcp/protocol/stdio.ts']);
 
 const files = listTsFiles(SRC).filter(
-  (f) => !isTestFile(f) && ['core', 'mcp', 'cli', 'adapters', 'hook'].includes(layerOf(f)) && !ALLOWED.has(rel(f)),
+  (f) => !isTestFile(f) && ['core', 'mcp', 'cli', 'adapters', 'hook', 'plugin'].includes(layerOf(f)) && !ALLOWED.has(rel(f)),
 );
 
 describe('nothing writes to stdout behind the protocol\'s back', () => {

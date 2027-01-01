@@ -24,12 +24,7 @@ import { openCodeCapability } from './capabilities';
 import { handleOpenCodeEvent, type HookEventCall } from './events';
 import { opening } from './events/open';
 import { wait } from './events/wait';
-import { HookCall, type HookAnswer } from './wire';
-
-/** How long the plugin waits for an answer, except to a `wait`. */
-export const HOOK_DEADLINE_MS = 5_000;
-/** A call this old may not mark a message as shown: half the deadline, so an answer that does still arrives in time. */
-export const LATE_MS = HOOK_DEADLINE_MS / 2;
+import { HookCall, LATE_MS, type HookAnswer } from './wire';
 
 export interface OpenCodeHookDeps {
   /** The MCP server's own context. */

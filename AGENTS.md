@@ -61,10 +61,12 @@ src/mcp/       MCP server: defineTool() + one file per tool in tools/, protocol/
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
 src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/), codex/,
                shared/; see its README
+src/plugin/    runs inside OpenCode's server (dist/opencode-server.js, dist/opencode-tui.js): one hub
+               process per session, its tools and hooks passed through; never opens the hub's file
 src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
                (the doorbell alone exits 2 with its wake text on stderr)
 src/guards/    repo-wide rules as tests (this repo has no linter)
-scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js), bench-hook
+scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js, the plugin), bench-hook
 ```
 
 ## Commands
@@ -93,8 +95,8 @@ real errors.
 - **Layering:** no layer imports a package. `core` imports only `node:*`;
   `adapters` only core; `mcp` adds adapters; `cli` and `hook` add adapters and
   must **never** import `mcp` — `dist/hook.js` runs on every agent tool call
-  and `dist/hub.js` in the background, so both stay small. Guard:
-  `layering.test.ts`.
+  and `dist/hub.js` in the background, so both stay small. `plugin` may import
+  only what `PLUGIN_MAY` lists. Guard: `layering.test.ts`.
 - **Every important value is a datatype from `src/core/schemas`**, parsed at
   every boundary (tool args, argv, hook payloads, git output, SQLite rows).
   No `as <Brand>` casts (mint with `Schema.parse`), no ad-hoc `z.string()` in
