@@ -1,18 +1,20 @@
 ---
 type: plan
 title: Codex adapter
-status: active
+status: complete
 created: 2026-12-23
-updated: 2026-12-29
+updated: 2027-01-01
 scope: [adapters, codex, hooks, delivery, mcp, cli, install]
-related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, claude-code-adapter]
+related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, claude-code-adapter, codex-adapter]
 ---
 
 # Plan: Codex adapter
 
-> ## 🟢 ACTIVE
-> Phases 0 to 2 are done, and V1 passed with the user in real windows. **D1, the docs, is next**. Reviewed three times. The mechanism
-> was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
+> ## ✅ COMPLETE (2027-01-01, branch `master`)
+> All phases done; V1 passed with the user in real windows (Codex 0.180.0 beside Claude Code 2.1.358). How it works
+> now is in [`codex-adapter.md`](../../codex-adapter.md); this file keeps the decisions and the evidence. Reviewed
+> three times before coding. The mechanism was proven first on the real Codex 0.179.0 with a scratch config and a fake
+> model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
 - **Goal:** `hub install codex` makes every Codex session on the machine a full
@@ -155,7 +157,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | 0 | Foundations | F0–F3 | `[x]` |
 | 1 | Delivery and gate | H1–H3 | `[x]` |
 | 2 | Install | I1 | `[x]` |
-| 3 | Live check, docs | V1, D1 | `[/]` |
+| 3 | Live check, docs | V1, D1 | `[x]` |
 
 ## How to use this plan (for agents)
 
@@ -580,7 +582,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   - Terminal title: Codex sends `<thread name> | <project>` by itself, but VS Code can't see that Codex runs when
     npm's launcher starts it from Git Bash. `"terminal.integrated.tabs.title": "${sequence}"` shows it (for D1).
 
-### `[ ]` D1 — Documentation
+### `[x]` D1 — Documentation
 - **Depends on:** V1
 - **Files:** `docs/codex-adapter.md` (new), `docs/design.md` (survey row, wake shapes,
   phase 3), `docs/development.md` (MCP tools, protocol rule C1), `README.md`,
@@ -590,7 +592,10 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   now the receiver's own server that queues, so senders need no Codex knowledge. The doc
   names the accepted limits: decision 3, E29, E35, E37.
 - **Acceptance:** doc created; `related:` links both ways; `design.md` agrees with it.
-- **Notes:**
+- **Notes:** done 2027-01-01. `design.md` now says that the receiver's own server queues the wake. Two things differ from
+  the plan's text: a changed hub variable is said to need `codex app-server daemon stop` and a new window (E37 shows that
+  the window that starts the process decides; `daemon restart` wasn't tried), and the page also has V1's findings: the
+  background copy's version, the `tar` trouble and the tab title.
 
 ---
 
@@ -630,7 +635,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **D1 can start** (V1 passed on 2027-01-01).
+- **Verdict:** complete, 2027-01-01.
 
 ## Risk register
 
@@ -652,6 +657,6 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 ## Definition of done
 
 - [x] V1 passed with the user.
-- [ ] Claude Code's fixtures and expected outputs are unchanged.
-- [ ] Reference doc created (via `wiki-doc`) and `related:`-linked.
-- [ ] `npm run ts-check` and `npm test` green.
+- [x] Claude Code's fixtures and expected outputs are unchanged (new ones came with names, not with this plan).
+- [x] Reference doc created (via `wiki-doc`) and `related:`-linked.
+- [x] `npm run ts-check` and `npm test` green.

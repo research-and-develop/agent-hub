@@ -72,32 +72,30 @@ Harness survey (2026-09-25; idle-wake rows verified live 2026-10-02):
 | | in-turn | turn-end | idle-wake |
 | --- | --- | --- | --- |
 | Claude Code | ✅ | ✅ `Stop` hook | ✅ **confirmed 2026-10-02:** a background command that exits starts a new turn in an idle session; **2026-12-21 (2.1.353):** so does an async + `asyncRewake` `Stop` hook that exits 2 (the doorbell, below) |
-| Codex CLI | ✅ | ✅ `Stop` → block | ✅ **confirmed 2026-10-02 (0.150.1):** `codex queue --thread <id> --message <text>` starts a turn in an open, idle TUI. A thread no process has open only gets the message queued until it next runs |
+| Codex CLI | ✅ | ✅ `Stop` → block | ✅ **confirmed 2026-10-02 (0.150.1), built and used in real windows 2027-01-01 (0.180.0):** `codex queue --thread <id> --message <text>` starts a turn in an open, idle TUI. A thread no process has open only gets the message queued until it next runs |
 | Gemini CLI | ✅ | ✅ `AfterAgent` deny | ⚠️ experimental, off-by-default settings |
 | OpenCode | ✅ plugins | ✅ `session.idle` | ✅ **confirmed 2026-10-02 (1.18.33):** `POST /session/:id/prompt_async` starts a turn, both headless and in an idle TUI |
 | Hermes | ✅ | ⚠️ only after code edits | ⚠️ server mode only |
 
-**Two shapes of wake (from the 2026-10-02 tests).** The harnesses split
-into two groups, and the adapter contract has to allow both:
+**Two shapes of wake (from the 2026-10-02 tests).** The harnesses split by
+whether anything outside a session can start a turn in it, and the adapter
+contract has to allow both:
 
 - **Receiver-side doorbell (Claude Code).** Nothing outside the session can
   start a turn. The session must be waiting in advance, with something that
   ends when a question arrives: first a background `hub wait` (measured: a
   turn running within about 12 s after 10 minutes idle), now an async
   `Stop` hook (a turn about 1 s after it exits).
-- **Sender-side push (Codex, OpenCode).** The harness exposes a way to send
-  a turn into a live session, so the hub pushes at send time and no
-  long-running waiter is needed:
-  - **Codex:** run `codex queue` with the session's thread id. Measured:
-    turn done in ≤ 13 s. The session's own MCP server runs it (2026-12-29): it knows from its
-    hooks when the thread is idle, so the sender needs neither the id nor a `codex`.
+- **A way in from outside (Codex, OpenCode).** The harness can be told to start
+  a turn in a live session, so nothing has to wait inside the harness:
+  - **Codex:** `codex queue` with the session's thread id. The **receiver's** own
+    MCP server waits and runs it, not the sender: it knows from its hooks when the
+    thread is idle, so a sender needs neither the id nor a `codex`
+    ([the waker](codex-adapter.md#the-waker)).
   - **OpenCode:** POST `prompt_async` to the session's server. Measured:
-    `204` in 70 ms, turn done in 2.3 s.
-
-  The adapter has to learn the harness's address for the session at
-  registration: Codex's thread id, or OpenCode's server URL plus session id.
-  OpenCode's TUI listens on a **random port** unless started with `--port`,
-  so its adapter must report the URL from inside, through its plugin.
+    `204` in 70 ms, turn done in 2.3 s. Not built yet. Its adapter needs the
+    server's URL and the session id. The TUI listens on a **random port** unless
+    started with `--port`, so the URL has to come from inside, through a plugin.
 
 Wake rules don't change between shapes: questions from live senders, and
 answers to the agent's own questions, metered.
@@ -204,12 +202,14 @@ claimed, so ask, don't fix").
    hook p95 of at most 150 ms with 20 servers running (110 to 184 ms in four runs
    on a busy machine), accepted because the plan added no measurable cost.
    Decisions: [below](#phase-2b-decisions).
-3. **More adapters:** Codex first, then OpenCode, then Gemini and Hermes (pull +
+3. **More adapters:** Codex ✅, then OpenCode, then Gemini and Hermes (pull +
    in-turn until their wake paths settle). Recorded hook payloads per
-   harness version are replayed in tests. Known for Codex (0.179.0, Windows
-   sandbox `elevated`, 2026-12-21): its MCP server isn't sandboxed and can open
-   the machine file, but its shell tool is, so `hub` commands run from that shell
-   can't.
+   harness version are replayed in tests.
+   **Codex** ✅ verified in real windows 2027-01-01 (Codex 0.180.0 beside Claude
+   Code 2.1.358): questions both ways with the idle side woken, edits refused both
+   ways, a turn end held once, two Codex sessions in one background process, a
+   subagent, a closed window, a clean uninstall. How it works:
+   [`codex-adapter.md`](codex-adapter.md).
 4. **Symbol claims + `commit_my_hunks`:** `web-tree-sitter` (WASM) resolves
    `path#symbol` to line ranges.
 

@@ -72,7 +72,8 @@ reaches every open agent session on the machine. No uninstall is needed.
   `src/core/build.ts`), and `hub status` lists the live sessions whose hash
   isn't that of the `mcp.js` beside it. A change to hooks or the CLI only
   leaves that hash alone. A doorbell already waiting keeps its old code until
-  the session's next turn.
+  the session's next turn. **Codex's hooks run in that server**, so a Codex
+  session needs the restart for a change to its hooks too.
 
 ## MCP tools
 
@@ -87,12 +88,16 @@ reaches every open agent session on the machine. No uninstall is needed.
   2026-07-28 dropped the `initialize` handshake; its clients probe with
   `server/discover` and fall back when that is refused, so the hub refuses it.
   Serving it natively means `server/discover`, and registering a session
-  without a handshake. After changing the protocol, test it with a client that
+  without a handshake. For Codex it must stay refused: Codex would then run several
+  threads through one process, and the hub takes one process for one session. After changing the protocol, test it with a client that
   is not ours too: `claude mcp get agent-hub`, or the official SDK's client in
   a scratch folder (never a dependency here).
 - Tool names are `hub_<name>`, defined once in `TOOL` (`src/core/toolNames.ts`).
   Any text an agent reads (results, errors, instructions, hook output) names a
   tool as `${TOOL.x}`, never bare. Guard: `tool-names.test.ts`.
+- `codex_hook` (`src/mcp/codexHook.ts`) is the one tool outside `defineTool` and
+  `tools/index.ts`: Codex's hooks call it, and it is listed only to a Codex that can
+  use it, hidden from the model ([codex-adapter.md](codex-adapter.md#key-contracts--invariants)).
 - Every connected agent pays for the tool list and the server
   `instructions` (`serverInstructions()` in `src/mcp/server.ts`, at most 1200
   characters) in its
@@ -129,7 +134,8 @@ reaches every open agent session on the machine. No uninstall is needed.
 - Adapter contract (capabilities per verified version, recorded payload
   fixtures): [`src/adapters/README.md`](../src/adapters/README.md). How the
   Claude Code adapter's hooks, install and doorbell work:
-  [`claude-code-adapter.md`](claude-code-adapter.md).
+  [`claude-code-adapter.md`](claude-code-adapter.md). Codex's hooks don't run
+  `dist/hook.js`: [`codex-adapter.md`](codex-adapter.md).
 
 ## Dependencies
 

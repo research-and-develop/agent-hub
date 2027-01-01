@@ -1,9 +1,9 @@
 ---
 type: reference
 title: Claude Code adapter
-updated: 2026-12-24
+updated: 2027-01-01
 scope: [adapters, claude-code, hooks, delivery, cli, install]
-related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub]
+related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, codex-adapter]
 ---
 
 # Claude Code adapter

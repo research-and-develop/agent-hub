@@ -7,14 +7,14 @@ what, and stay out of each other's work in progress, whatever harness each one
 runs in.
 
 **Status: phases 1 (core), 2 (Claude Code adapter) and 2b (one hub per
-machine) done.** Registry with liveness, messages (questions/notices, threads,
+machine) done, and the Codex adapter of phase 3.** Registry with liveness, messages (questions/notices, threads,
 staleness labels, newer-replaces-older), claims on files / directories /
 symbols / resources, `hub_who_owns`, `hub_check_conflicts`, and the `hub wait`
-doorbell. For Claude Code, `hub install claude` adds hooks: new messages reach
-the agent while it works, it can't end a turn with a question waiting on it, it
-is woken when idle, and its edits to files another agent claimed are denied.
-Every session joins by itself, and its hub tools run without a prompt. Codex
-and OpenCode adapters are next; see [`docs/design.md`](docs/design.md).
+doorbell. For Claude Code and Codex, `hub install claude` and `hub install codex`
+add hooks: new messages reach the agent while it works, it is held once when it
+ends a turn with a question waiting on it, it is woken when idle, and its edits
+to files another agent claimed are denied. Every session joins by itself, and its
+hub tools run without a prompt. OpenCode is next; see [`docs/design.md`](docs/design.md).
 
 One hub serves every project: any agent can list and message any other. Claims
 on files, directories and symbols stay inside their own repo, so two repos with
@@ -42,13 +42,15 @@ you have unread messages.
 
 `hub status`, `hub agents [--scope all|project]`, `hub who-owns <target>`,
 `hub install claude [--scope user|local|project] [--node node|<path>] [--no-doorbell] [--no-allow] [--dry-run]`,
-`hub uninstall claude [--scope user|local|project] [--dry-run]`, and
+`hub uninstall claude [--scope user|local|project] [--dry-run]`,
+`hub install codex [--node node|<path>] [--no-doorbell] [--no-allow] [--update] [--dry-run]`,
+`hub uninstall codex [--dry-run]`, and
 `hub wait [--agent <name>] [--timeout 8h] [--poll 1s]`, the doorbell. An idle
 agent runs it in the background, and it exits when a question for that agent
 arrives (exit codes: 0 woken, 3 timeout, 4 session ended). Inside Claude Code,
 `--agent` can be left out: it finds the session from `CLAUDE_PID`. Two waiters
-for one agent never both report the same question. With `hub install claude`
-Claude Code needs no manual waiter: the installed doorbell hook does this.
+for one agent never both report the same question. Claude Code and Codex need no
+manual waiter once their adapter is installed.
 
 ## Quick start
 
@@ -70,7 +72,16 @@ older version. `--node` records another one, and later installs keep it
 A session you name in Claude Code (`claude -n`, `/rename`) has the same name on
 the hub, and a name its agent picks shows in Claude Code
 ([names](docs/claude-code-adapter.md#names)).
-After upgrading the hub, run `npm run update:live`: it type checks, builds,
+
+**Codex** (0.179.0 or later): run
+`node D:/path/to/agent-hub/dist/hub.js install codex` once, then open a new Codex
+window and choose "Trust all and continue" when it shows the hub's five hooks.
+Codex skips hooks you haven't approved, without saying so; `hub status` lists
+them. Your comments, settings and own hooks stay as they are. Limits and how to
+keep Codex's background process up to date:
+[`docs/codex-adapter.md`](docs/codex-adapter.md).
+
+**After upgrading the hub,** run `npm run update:live`: it type checks, builds,
 migrates the DB, names the sessions to restart and re-installs. A failed build
 leaves the working version in place.
 
@@ -96,3 +107,4 @@ else: no daemon, no native modules, no Docker.
 - [`docs/design.md`](docs/design.md): what the hub is for, its design and the phase plan
 - [`docs/datatypes.md`](docs/datatypes.md): every datatype, its wire form and its rules
 - [`docs/claude-code-adapter.md`](docs/claude-code-adapter.md): the Claude Code hooks, install and doorbell
+- [`docs/codex-adapter.md`](docs/codex-adapter.md): the Codex hooks, install, idle wake and known limits

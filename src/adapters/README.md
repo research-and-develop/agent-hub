@@ -35,8 +35,8 @@ dispatch `dist/hook.js` calls (`dispatch.ts`); event handlers go in `events/`
 (H1 session start, H2 in-turn digest, H3 turn-end hold, H5 edit gate, and
 the doorbell: async Stop and SessionStart hooks whose exit 2 wakes an idle session).
 
-`codex/` is built but not yet tried in a real window ([plan](../../docs/plans/202612/plan-20261223-codex-adapter.md)).
-Codex's hooks are MCP tool calls, so they run in the session's own server process:
+`codex/` is the second; how it works is in
+[`docs/codex-adapter.md`](../../docs/codex-adapter.md). Codex's hooks are MCP tool calls, so they run in the session's own server process:
 `src/mcp/codexHook.ts` receives them and `dispatch.ts` handles them, never
 `dist/hook.js`. Its files: whose call it is (`caller.ts`), versions and levels
 (`capabilities.ts`), `payloads.ts`, `output.ts`, handlers in `events/`, the files a

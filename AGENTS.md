@@ -28,6 +28,7 @@ session? No need to read it again.
 | add or change an MCP tool, or the server instructions | [`development`](docs/development.md#mcp-tools) |
 | add a hook, an adapter or a CLI command | [`development`](docs/development.md#hooks-and-cli-commands); [`adapters`](src/adapters/README.md) |
 | change a Claude Code hook, `hub install claude` or the doorbell | [`claude-code-adapter`](docs/claude-code-adapter.md) |
+| change a Codex hook, `hub install codex` or the waker | [`codex-adapter`](docs/codex-adapter.md) |
 | add, bump or remove a dependency (vite above all) | [`development`](docs/development.md#dependencies) |
 | write or change a test | [`development`](docs/development.md#testing) |
 | rebuild or update the installed hub | [`development`](docs/development.md#updating-the-live-hub) |
