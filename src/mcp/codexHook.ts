@@ -9,13 +9,14 @@
 import { setImmediate } from 'node:timers/promises';
 
 import { codexHookCall } from '../adapters/codex/dispatch';
+import { CODEX_HOOK } from '../adapters/codex/mcpServer';
 import type { CodexWaker } from '../adapters/codex/waker';
 import type { HubContext } from '../core/context';
 import { isHubError } from '../core/errors';
 import type { EpochMs } from '../core/schemas';
 import type { McpTool } from './protocol/server';
 
-export const CODEX_HOOK = 'codex_hook';
+export { CODEX_HOOK };
 
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
 

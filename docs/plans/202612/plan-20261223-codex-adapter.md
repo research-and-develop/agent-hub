@@ -11,8 +11,8 @@ related: [plan-20261217-claude-code-adapter, plan-20261221-machine-wide-hub, cla
 # Plan: Codex adapter
 
 > ## 🟢 ACTIVE
-> Phase 0 and Phase 1 are done; **I1 is next**. Until it is done, a Codex session gets the hub tools and an identity
-> of its own; its hooks, the edit gate and the idle wake work on the server's side, but nothing installs them. Reviewed three times. The mechanism
+> Phases 0 to 2 are done: `hub install codex` sets everything up. **V1 is next**, with the user: a real window, real
+> approvals. Reviewed three times. The mechanism
 > was proven on the real Codex 0.179.0 with a scratch config and a fake model (see [Evidence](#evidence)).
 
 - **Created:** 2026-12 · **design.md phase:** 3
@@ -103,6 +103,9 @@ read in `openai/codex` at `rust-v0.179.0`.
 | E47 | Codex also sends `PreToolUse` with `apply_patch` for a patch inside a shell command (`cd sub && apply_patch <<'EOF'`), and its `cwd` is then the folder after the `cd`. Refusing it stops the command | F0 script (`hub`, 0.180.0) + source (`core/src/tools/handlers/apply_patch.rs`) |
 | E48 | A patch may name an environment (`*** Environment ID:`); `local` is reserved for this machine. For another one `cwd` is still a folder here. `tool_target_is_remote` doesn't help: an MCP hook always gets true | source (`apply-patch/src/`, `exec-server/src/environment.rs`, `hooks/schema/generated/`) |
 | E49 | `Interrupt` reaches an MCP hook after an interrupted turn, but Codex starts no queued message then anyway (E41). `SessionEnd` never did when a thread was archived or Codex killed; the server was gone 16 ms after archiving | F0 script (`otherEvents`, 0.180.0) |
+| E50 | `config/batchWrite` takes one edit per key: comments, the entry's other keys and its `env` stay. A null value removes a key, or the whole entry; writing what is there already changes no byte. `expectedVersion` from `config/read` (`layers[].version`) refuses a file that changed since. A home folder that doesn't exist makes `app-server` exit | asked of 0.180.0, 2027-01-01 |
+| E51 | In the shared process a bare `node` is found on the PATH of the window that started it: with Node 24 first in window A's PATH and 26 in B's, both servers ran 24 | two hidden windows, 0.180.0 |
+| E52 | An empty group keeps its place: the group after it is still `stop:1:0`. A `hooks.json` Codex can't parse, and hooks in both files, come back as `warnings` of `hooks/list` | asked of 0.180.0 |
 
 ## Key contracts
 
@@ -152,7 +155,7 @@ read in `openai/codex` at `rust-v0.179.0`.
 | ---: | --- | :---: | --- |
 | 0 | Foundations | F0–F3 | `[x]` |
 | 1 | Delivery and gate | H1–H3 | `[x]` |
-| 2 | Install | I1 | `[ ]` |
+| 2 | Install | I1 | `[x]` |
 | 3 | Live check, docs | V1, D1 | `[ ]` |
 
 ## How to use this plan (for agents)
@@ -469,7 +472,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 
 ## Phase 2 — Install
 
-### `[ ]` I1 — `hub install codex` / `hub uninstall codex`
+### `[x]` I1 — `hub install codex` / `hub uninstall codex`
 - **Depends on:** H1
 - **Files:** `src/adapters/codex/install.ts` (+test), `src/cli/install/codex/`
   (new: `appServer.ts`, `run.ts`, tests), `src/cli/commands/{install,agents,status}.ts` (+tests),
@@ -516,10 +519,24 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
   when `codex` is missing or hangs; `hub agents` flags the Codex row and a Claude row
   reads as before. Real Codex through F0's script: a comment in `config.toml` survives.
   Claude's install tests are unchanged.
-- **Notes:** F0's script is only run here, not edited: H3 may be editing it.
-  - Since 2026-12-23 `npm run update:live` ends with `hub install claude`. Decide here how it also updates
-    an installed Codex, without installing it for someone who never did. C6 still holds: an update must not change
-    the hook entries.
+- **Notes:** F0's script got a question of its own, `install`; H3 was done by then.
+  - **Built (2027-01-01).** Files beyond the list: `src/adapters/codex/mcpEntry.ts` (+test), the golden file
+    `src/adapters/codex/hooks.frozen.json`, and in `src/cli/install/codex/` also `port.ts`, `plan.ts`, `approvals.ts`,
+    `uninstall.ts`, `codexKit.ts` (the fake `codex`). `src/cli/main.ts` needed no change.
+  - **`npm run update:live`** now runs `hub install codex --update` before `hub install claude`. It does nothing
+    without hooks of ours in `hooks.json` (an MCP entry alone may be the user's own), and keeps `--node`,
+    `--no-doorbell` and `--no-allow` as they were installed. A plain install keeps only the Node.
+  - **Whose PATH** finds a bare `node`: E51, and the note that `--node node` prints says so.
+  - Two limits of positions: in a group where the user put their own hook **behind** ours, uninstall has to move theirs
+    (it says so). Ours in a user's group with another matcher is taken out and added as a group of its own.
+  - `env_vars`: variables the user added stay. `--no-allow` removes only `approve`, not another mode.
+  - The note about older Codex apps on the same home is printed on a first install; nothing looks for such apps.
+  - Uninstall leaves Codex's stored approvals of our hooks in `config.toml`. They name hooks that are gone.
+  - `hub agents` also flags a Codex too old for hooks: its hooks didn't run either.
+  - Real Codex 0.180.0 (the probe's new question `install`): comments kept, the user's own approved hook stays `trusted` through install and
+    uninstall, a second install changes no byte, a turn with the installed entries tells the model who it is, and after
+    uninstall both files are byte for byte as before. Our five hooks are listed `untrusted`; approving them is V1's.
+  - 40 deliberate faults: 32 caught at first, all 40 after the missing tests were added.
   - `hub status` already names the sessions that run an old server build (`agents.server_build`). That matters
     more for Codex: its hooks run in that server, so an old session keeps old hook behaviour too.
 
@@ -586,7 +603,7 @@ Codex thread ──(own stdio MCP server process: dist/mcp.js)
 - **2026-12-24:** the Node rule added to I1 and the MCP entry, after it was built for Claude Code. The
   author's own pass only: it turned up the open PATH question in I1. The same day the question
   about thread names was added to H1, after hub names began to follow Claude Code's.
-- **Verdict:** **I1 can start** (Phase 1 is done). No question to the user is open.
+- **Verdict:** **V1 can start** (Phase 2 is done). It needs the user.
 
 ## Risk register
 

@@ -57,7 +57,9 @@ reaches every open agent session on the machine. No uninstall is needed.
 
 - **`npm run update:live`** does all of it and stops at the first failure: type
   check, build, `hub status` (migrates the DB and names the sessions to
-  restart), `hub install claude` (adds hooks a new version brings). It installs
+  restart), `hub install codex --update` (refreshes Codex where the hub is
+  installed for it, with the choices made then; does nothing elsewhere),
+  `hub install claude` (adds hooks a new version brings). That last one installs
   with the defaults; pass opt-outs or a scope along, since they aren't
   remembered: `npm run update:live -- --no-doorbell`. Only the recorded Node is
   kept ([which Node](claude-code-adapter.md#which-node)). It doesn't run the tests.

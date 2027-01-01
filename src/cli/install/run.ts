@@ -38,7 +38,7 @@ import type { HubContext } from '../../core/context';
 import { HubError } from '../../core/errors';
 import { InstallScope, type NodeCommand } from '../../core/schemas';
 import type { CliIo } from '../io';
-import { chooseNode, type NodeChoice } from './chooseNode';
+import { CLAUDE_NODE, chooseNode, type NodeChoice } from './chooseNode';
 import type { InstallDeps } from './deps';
 import { decideDoorbell } from './doorbellGate';
 import { otherLocalInstalls } from './otherInstalls';
@@ -156,7 +156,7 @@ export function runInstall(
   const cwd = where.projectDir ?? ctx.cwd;
   const exe = deps.claude.locate();
   const bell = decideDoorbell(deps, exe, cwd, opts.doorbell);
-  const node = chooseNode(deps, cwd, opts.node, earlierNode(deps, scope, dirs));
+  const node = chooseNode(deps, cwd, opts.node, earlierNode(deps, scope, dirs), CLAUDE_NODE);
   const cmd = { node: node.command, hookJs };
   const addMcp = mcpAddArgs(scope, node.command, mcpJs);
   const targetEdit = planFile(deps, scope, target, adding(cmd, plannedHooks({ doorbell: bell.doorbell }), opts.allow));

@@ -58,8 +58,8 @@ src/core/      harness-agnostic domain, fully unit-tested:
 src/mcp/       MCP server: defineTool() + one file per tool in tools/, protocol/ (JSON-RPC over
                stdio, tools only), runtime (heartbeat timer)
 src/cli/       `hub` CLI: main() dispatcher + one file per command in commands/
-src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/), codex/ (being
-               built), shared/; see its README
+src/adapters/  per-harness adapters: claude/ (payloads, dispatch, output, events/), codex/,
+               shared/; see its README
 src/hook/      entry of dist/hook.js: stdin → adapter → one JSON object or nothing, exit 0
                (the doorbell alone exits 2 with its wake text on stderr)
 src/guards/    repo-wide rules as tests (this repo has no linter)
@@ -73,7 +73,8 @@ scripts/       build (esbuild bundle → dist/mcp.js, dist/hub.js, dist/hook.js)
 - Run: `node dist/mcp.js` (stdio MCP server, one per agent session) ·
   `node dist/hub.js status | agents [--scope all|project] | who-owns <target> | wait [--agent <name>] |
   install claude [--scope user|local|project] [--node node|<path>] [--no-doorbell] [--no-allow] [--dry-run] |
-  uninstall claude [--scope user|local|project] [--dry-run]`
+  install codex [--node node|<path>] [--no-doorbell] [--no-allow] [--update] [--dry-run] |
+  uninstall claude [--scope user|local|project] [--dry-run] | uninstall codex [--dry-run]`
 - Use **npm**, never pnpm/yarn.
 
 Both gates (ts-check + tests) must be green before work is done. `ts-check`

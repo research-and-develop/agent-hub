@@ -67,7 +67,10 @@ describe('hub CLI', () => {
     [['install', 'claude', '--no-such-flag'], 2, "Unknown option '--no-such-flag'"],
     [['install'], 1, 'INVALID_INPUT: usage: hub install claude'],
     [['install', 'claude', '--scope', 'global'], 1, 'Invalid --scope'],
-    [['uninstall', 'codex'], 1, 'supported agents: claude'],
+    [['uninstall', 'gemini'], 1, 'supported agents: claude, codex'],
+    [['install', 'codex', '--scope', 'local'], 1, "--scope local isn't there for Codex"],
+    [['uninstall', 'codex', '--scope', 'project'], 1, "--scope project isn't there for Codex"],
+    [['install', 'claude', '--update'], 1, '--update is for hub install codex'],
   ])('%j exits %i', async (argv, code, message) => {
     const r = await run(...argv);
     expect(r.code).toBe(code);

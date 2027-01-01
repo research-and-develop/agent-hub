@@ -24,12 +24,13 @@ import { createHookContext } from '../shared/hookContext';
 import { codexCapability } from './capabilities';
 import { handleCodexEvent } from './events';
 import { editGate } from './events/editGate';
+import { HOOK_TIMEOUT_S } from './mcpServer';
 import type { HookOutput } from './output';
 import { CodexPayload } from './payloads';
 import type { CodexWaker } from './waker';
 
 /** Our hooks' timeout in hooks.json. */
-export const HOOK_TIMEOUT_MS = 10_000;
+export const HOOK_TIMEOUT_MS = HOOK_TIMEOUT_S * 1000;
 /** A call this old may not mark a message as shown: half the timeout, so an answer that does still arrives in time. */
 export const LATE_MS = HOOK_TIMEOUT_MS / 2;
 

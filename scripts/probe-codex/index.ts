@@ -10,6 +10,7 @@ import { cost, foreignStop, tooSlow } from './hooksBehaviour.ts';
 import { configWrite } from './configWrite.ts';
 import { writeFixtures } from './fixtures.ts';
 import { hub, hubNoWake } from './hubItself.ts';
+import { installItself } from './installItself.ts';
 import { endings, otherEvents, sessions, subagent } from './lifecycle.ts';
 import { names } from './names.ts';
 import type { Question } from './questions.ts';
@@ -18,7 +19,7 @@ import { sharedProcess } from './sharedProcess.ts';
 import { wake } from './wake.ts';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, fixtures: { type: 'string' } } });
-const QUESTIONS: Record<string, Question> = { subagent, sessions, endings, otherEvents, foreignStop, tooSlow, sharedProcess, configWrite, wake, names, hub, hubNoWake };
+const QUESTIONS: Record<string, Question> = { subagent, sessions, endings, otherEvents, foreignStop, tooSlow, sharedProcess, configWrite, wake, names, hub, hubNoWake, install: installItself };
 /** Timings, asked alone so the other questions don't disturb them. */
 const ALONE: Record<string, Question> = { cost };
 

@@ -149,17 +149,30 @@ describe('list_agents', () => {
     expect(view()).toMatchObject({ delivery: 'turn-end', lastHook: '2m ago', hooksNeverRan: false });
   });
 
-  it('does not flag an idle auto-registered session, nor other harnesses', () => {
+  it('flags a Codex session too, whatever its task: it joined by calling a tool', () => {
+    const codex = hub.agent({ env: { AGENT_HUB_NAME: 'codex' } });
+    codex.session.clientKind = 'codex';
+    requireSession(codex);
+    const age = (ms: number) => codex.db().prepare('UPDATE agents SET started_at = :t').run({ t: codex.now() - ms });
+    age(HOOKS_EXPECTED_AFTER_MS - 1);
+    expect(listAgents(codex).agents[0]).toMatchObject({ kind: 'codex', hooksNeverRan: false });
+    age(HOOKS_EXPECTED_AFTER_MS);
+    expect(listAgents(codex).agents[0]?.hooksNeverRan).toBe(true);
+    codex.db().prepare('UPDATE agents SET hook_seen_at = :t').run({ t: codex.now() });
+    expect(listAgents(codex).agents[0]?.hooksNeverRan).toBe(false);
+  });
+
+  it('does not flag an idle auto-registered Claude session, nor other harnesses', () => {
     const idle = hub.agent({ env: { AGENT_HUB_NAME: 'idle' } });
     idle.session.clientKind = 'claude-code';
     requireSession(idle);
-    const codex = hub.agent();
-    codex.session.clientKind = 'codex';
-    registerAgent(codex, reg('codex', 'editing'));
+    const other = hub.agent();
+    other.session.clientKind = 'gemini';
+    registerAgent(other, reg('other', 'editing'));
     idle.db().prepare('UPDATE agents SET started_at = started_at - :ms').run({ ms: HOOKS_EXPECTED_AFTER_MS });
     expect(listAgents(idle).agents.map((v) => [v.name, v.hooksNeverRan])).toEqual([
-      ['codex', false],
       ['idle', false],
+      ['other', false],
     ]);
   });
 });

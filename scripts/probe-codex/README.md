@@ -25,6 +25,7 @@ per-thread setting; never use that on a real home.
 | `configWrite` (what `hub install codex` relies on) | `configWrite.ts` |
 | `names` (thread names: who shares and sets them) | `names.ts` |
 | `hub`, `hubNoWake` (the hub's own server, built from `src/`, instead of the logging one) | `hubItself.ts` |
+| `install` (`hub install codex` itself, from `src/`: installed, used in a turn, taken out) | `installItself.ts` |
 | `sharedProcess` (Windows only: opens two hidden Codex windows) | `sharedProcess.ts` |
 
 The answers of a run, with what they mean for the adapter, are in the

@@ -29,6 +29,7 @@ import { supportsDelivery, type PromptId, type SessionId } from '../../core/sche
 import { TOOL } from '../../core/toolNames';
 import { codexCapability } from './capabilities';
 import { findCodex, runCodex, type CodexRun } from './codexCli';
+import { NO_WAKE } from './mcpServer';
 
 export interface CodexWaker {
   /** The thread called: it isn't idle. */
@@ -183,4 +184,4 @@ export function createCodexWaker(ctx: HubContext, options: Partial<WakerOptions>
 }
 
 /** With `--no-wake` in the server's arguments (`hub install codex --no-doorbell`) an idle session is left alone. */
-export const wakerFor = (ctx: HubContext, args: readonly string[]): CodexWaker => (args.includes('--no-wake') ? NO_WAKER : createCodexWaker(ctx));
+export const wakerFor = (ctx: HubContext, args: readonly string[]): CodexWaker => (args.includes(NO_WAKE) ? NO_WAKER : createCodexWaker(ctx));

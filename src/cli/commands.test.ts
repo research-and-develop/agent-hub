@@ -129,3 +129,16 @@ describe('hub agents / who-owns', () => {
     expect((await outside('who-owns', 'res:port/1')).code).toBe(0);
   });
 });
+
+describe('hub agents', () => {
+  it.each([
+    ['claude-code', 'hub install claude'],
+    ['codex', 'are they installed (hub install codex) and approved in Codex?'],
+  ] as const)('says what to do about a %s session whose hooks never ran', async (kind, hint) => {
+    const a = hub.agent();
+    a.session.clientKind = kind;
+    registerAgent(a, RegisterInput.parse({ name: 'quiet', task: 'editing' }));
+    a.db().prepare('UPDATE agents SET started_at = started_at - 900000').run();
+    expect((await hubCli('agents')).out).toContain(hint);
+  });
+});

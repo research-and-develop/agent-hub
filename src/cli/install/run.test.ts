@@ -144,7 +144,7 @@ describe('hub install claude', () => {
     await expectHubError(run(makeInstall(() => f.deps), argv[0] === '--scope' ? ['claude', ...argv] : argv), code, text);
   });
 
-  it.each([['codex'], ['claude', 'extra']])('unsupported agent or extra words %j → usage', async (...argv) => {
+  it.each([['gemini'], ['claude', 'extra'], ['codex', 'extra']])('unsupported agent or extra words %j → usage', async (...argv) => {
     await expectHubError(run(makeInstall(() => fakeDeps().deps), argv), 'INVALID_INPUT', 'supported agents: claude');
   });
 });

@@ -13,6 +13,7 @@ import { makeInstall, makeUninstall } from '../commands/install';
 import { bufferIo } from '../io';
 import type { NodeAnswer } from './askNode';
 import type { RunResult } from './claudeCli';
+import type { CodexPort } from './codex/port';
 import type { InstallDeps } from './deps';
 import type { SettingsFs } from './settingsFile';
 
@@ -23,10 +24,11 @@ export const PROJECT = path.join(REPO, '.claude', 'settings.json');
 export const USER = path.join(CONFIG, 'settings.json');
 export const NODE = 'C:\\Program Files\\nodejs\\node.exe';
 export const DIST = path.join('D:', 'tools', 'agent-hub', 'dist');
+export const CODEX_HOME = path.join('C:', 'Users', 'me', '.codex');
 export const STATE = path.join('C:', 'Users', 'me', '.claude.json');
 
 export function fakeDeps(
-  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; answer?: NodeAnswer | ((command: string) => NodeAnswer); ignored?: boolean; version?: RunResult; gone?: string[]; build?: ServerBuild } = {},
+  opts: { claude?: boolean; respond?: (args: string[]) => RunResult; failWrite?: boolean; node?: string; answer?: NodeAnswer | ((command: string) => NodeAnswer); ignored?: boolean; version?: RunResult; gone?: string[]; build?: ServerBuild; codex?: CodexPort } = {},
 ) {
   const files = new Map<string, { text: string; mtimeMs: number }>();
   let tick = 1;
@@ -62,6 +64,8 @@ export function fakeDeps(
     installedBuild: () => opts.build ?? null,
     configDir: CONFIG,
     stateFile: STATE,
+    codex: opts.codex ?? { locate: () => null, run: async () => ({ kind: 'timeout' }), open: () => Promise.reject(new Error('no codex here')) },
+    codexHome: CODEX_HOME,
   };
   const seed = (f: string, value: unknown) => files.set(f, { text: typeof value === 'string' ? value : JSON.stringify(value), mtimeMs: tick++ });
   const json = (f: string) => {

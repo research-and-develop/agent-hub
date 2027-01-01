@@ -2,6 +2,12 @@ import { listAgents } from '../../core/agents/list';
 import { ListScope, parseOrThrow } from '../../core/schemas';
 import type { CliCommand } from '../command';
 
+/** What to do about a session whose hooks never ran, by its kind (core flags only these). */
+const HOOKS_HINT: Partial<Record<string, string>> = {
+  'claude-code': 'hooks never ran for this session: are the agent-hub hooks installed? (hub install claude)',
+  codex: 'hooks never ran for this session: are they installed (hub install codex) and approved in Codex? hub status says which wait.',
+};
+
 export const agents: CliCommand = {
   name: 'agents',
   summary: "List live agents: this project's in full (harness, task, branch, claims), then other projects' one line each. --scope project for this project only.",
@@ -21,7 +27,7 @@ export const agents: CliCommand = {
     for (const a of listing.agents) {
       const hook = a.lastHook ? `, last hook ${a.lastHook}` : '';
       io.out(`  ${a.name}  [${a.kind}${a.branch ? ` @ ${a.branch}` : ''}, seen ${a.lastSeen}, delivery ${a.delivery}${hook}]  ${a.task}`);
-      if (a.hooksNeverRan) io.out('      hooks never ran for this session: are the agent-hub hooks installed? (hub install claude)');
+      if (a.hooksNeverRan) io.out(`      ${HOOKS_HINT[a.kind] ?? 'hooks never ran for this session'}`);
       for (const c of a.claims) io.out(`      claims ${c}`);
     }
     if (others.length > 0) {

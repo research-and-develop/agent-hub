@@ -9,6 +9,7 @@ import { retentionFromEnv } from '../../core/retention';
 import { readHubStatus } from '../../core/status';
 import { HUB_VERSION } from '../../core/version';
 import type { CliCommand } from '../command';
+import { codexHookStatus } from '../install/codex/approvals';
 import { defaultInstallDeps } from '../install/deps';
 import { missingHookFiles, whereAmI } from '../install/where';
 import type { DepsFor } from './install';
@@ -23,9 +24,9 @@ function leftoverHub(cwd: string, env: NodeJS.ProcessEnv): string | null {
 
 export const makeStatus = (depsFor: DepsFor = (ctx) => defaultInstallDeps(ctx.env)): CliCommand => ({
   name: 'status',
-  summary: 'Where the hub DB lives, its schema version, live agent / claim / message counts, and the sessions to restart after a rebuild.',
+  summary: 'Where the hub DB lives, its schema version, live agent / claim / message counts, the sessions to restart after a rebuild, and Codex hooks that wait for approval.',
   options: { json: { type: 'boolean', default: false } },
-  run({ values }, ctx, io) {
+  async run({ values }, ctx, io) {
     const location = ctx.location();
     const retention = retentionFromEnv(ctx.env);
     if (retention.warning) io.err(retention.warning);
@@ -35,8 +36,9 @@ export const makeStatus = (depsFor: DepsFor = (ctx) => defaultInstallDeps(ctx.en
     const s = readHubStatus(ctx.db(), location.path, ctx.now(), retention.days);
     const leftover = leftoverHub(ctx.cwd, ctx.env);
     const missingHooks = missingHookFiles(deps, { projectDir: whereAmI(ctx).projectDir, configDir: deps.configDir });
+    const codexHooks = (await codexHookStatus(deps)) ?? [];
     if (values.json) {
-      io.out(JSON.stringify({ version: HUB_VERSION, source: location.source, ...s, leftover, missingHooks, installedBuild: installed, otherBuild: outdated }));
+      io.out(JSON.stringify({ version: HUB_VERSION, source: location.source, ...s, leftover, missingHooks, codexHooks, installedBuild: installed, otherBuild: outdated }));
       return 0;
     }
     io.out(`agent-hub ${HUB_VERSION}`);
@@ -55,6 +57,7 @@ export const makeStatus = (depsFor: DepsFor = (ctx) => defaultInstallDeps(ctx.en
       io.out(`hooks:    ${m.missing} no longer exists, so the Claude Code hooks in ${m.settings} do nothing.`);
       io.out(`          Rebuild agent-hub, or re-run hub install claude --scope ${m.scope}.`);
     }
+    codexHooks.forEach((line, i) => io.out(`${i === 0 ? 'codex:   ' : '         '} ${line}`));
     if (leftover) {
       io.out(`leftover: ${leftover} is this repo's hub from an older build; it is no longer used.`);
       io.out('          Restart sessions still on the old build, then delete it.');

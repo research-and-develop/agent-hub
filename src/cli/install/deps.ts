@@ -1,7 +1,7 @@
 /**
  * Everything `hub install` / `hub uninstall` touch outside the process, as a
  * port so the commands are tested with fakes: the settings files, the
- * `claude` CLI, git's ignore rules, which Node runs, and where dist/ is.
+ * `claude` and `codex` CLIs, git's ignore rules, which Node runs, and where dist/ is.
  */
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -12,6 +12,7 @@ import { isGitIgnored } from '../../core/git';
 import { NodeCommand, type ServerBuild } from '../../core/schemas';
 import { askNode, realNode, type NodeAnswer } from './askNode';
 import { nodeClaudeRunner, type ClaudeRunner } from './claudeCli';
+import { nodeCodex, type CodexPort } from './codex/port';
 import { nodeSettingsFs, type SettingsFs } from './settingsFile';
 
 export interface InstallDeps {
@@ -31,6 +32,9 @@ export interface InstallDeps {
   configDir: string;
   /** Claude Code's state file (MCP servers per project): `.claude.json` in CLAUDE_CONFIG_DIR, else in the home folder. */
   stateFile: string;
+  codex: CodexPort;
+  /** Codex's home: CODEX_HOME, else ~/.codex. */
+  codexHome: string;
 }
 
 export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
@@ -47,5 +51,7 @@ export function defaultInstallDeps(env: NodeJS.ProcessEnv): InstallDeps {
     installedBuild: () => serverBuildOf(path.join(distDir, 'mcp.js')),
     configDir: customDir || path.join(os.homedir(), '.claude'),
     stateFile: path.join(customDir || os.homedir(), '.claude.json'),
+    codex: nodeCodex(env),
+    codexHome: env.CODEX_HOME?.trim() || path.join(os.homedir(), '.codex'),
   };
 }
