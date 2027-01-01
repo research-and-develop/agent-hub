@@ -30,6 +30,7 @@ and only those, and removes the folder, also after a failure.
 | `edits`, `patches` | `edits.ts` |
 | `subagents` (and forks), `sideThreads`, `machines`, `move` | `sessions.ts` |
 | `rpc`, `tools` | `rpc.ts` |
+| `hub`: the hub's own plugin, built from `src/`, at work in OpenCode | `hub.ts` |
 | `unload`, `longCalls` (only with `--slow` or `--only`) | `slow.ts` |
 | `windows` | `windows.ts` |
 

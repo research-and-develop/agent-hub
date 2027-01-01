@@ -6,6 +6,7 @@
 import { parseArgs } from 'node:util';
 
 import { edits, patches } from './edits.ts';
+import { hub } from './hub.ts';
 import { child, folders, reload } from './places.ts';
 import { Findings, type Question } from './questions.ts';
 import { Rig, findOpenCode, nap, versionOf } from './rig.ts';
@@ -16,7 +17,7 @@ import { compaction, hooks, wake } from './turns.ts';
 import { windows } from './windows.ts';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, slow: { type: 'boolean', default: false }, windows: { type: 'string' } } });
-const QUESTIONS: Record<string, Question> = { wake, hooks, compaction, folders, reload, edits, patches, subagents, sideThreads, machines, move, rpc, tools };
+const QUESTIONS: Record<string, Question> = { wake, hooks, compaction, folders, reload, edits, patches, subagents, sideThreads, machines, move, rpc, tools, hub };
 /** Each waits for a minute or so. */
 const SLOW: Record<string, Question> = { unload, longCalls };
 /** Real windows, which need a terminal library. */
